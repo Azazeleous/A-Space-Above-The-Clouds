@@ -1,0 +1,1604 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-black">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hamiltonian Singularity Seamless Neural Engine - Modular Canvas Sandbox</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;600;700;900&family=Fira+Code:wght@400;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --primary-glow: rgba(0, 229, 255, 0.6);
+            --accent-glow: rgba(255, 0, 128, 0.6);
+            --bg-color: #020206;
+        }
+
+        body {
+            font-family: 'Share Tech Mono', monospace;
+            background-color: var(--bg-color);
+            color: #22d3ee;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+        .font-code { font-family: 'Fira Code', monospace; }
+
+        /* Sci-Fi Glass Panels */
+        .glass-panel {
+            background: rgba(4, 11, 25, 0.82);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(0, 229, 255, 0.2);
+            box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.85), inset 0 0 15px rgba(0, 229, 255, 0.05);
+            transition: border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .glass-panel:hover {
+            border-color: rgba(0, 229, 255, 0.4);
+            box-shadow: 0 16px 48px 0 rgba(0, 0, 0, 0.95), inset 0 0 20px rgba(0, 229, 255, 0.1);
+        }
+
+        /* Text Glow Effects */
+        .glow-text { text-shadow: 0 0 12px var(--primary-glow), 0 0 24px rgba(0, 229, 255, 0.3); }
+        .glow-text-magenta { text-shadow: 0 0 12px var(--accent-glow), 0 0 24px rgba(255, 0, 128, 0.3); }
+        .glow-text-emerald { text-shadow: 0 0 12px rgba(16, 185, 129, 0.6); }
+
+        /* Pseudo ::before and ::after dynamic annotation reveal triggers */
+        .code-token-hover {
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .code-token-hover::before {
+            content: attr(data-before);
+            position: absolute;
+            bottom: 125%;
+            left: 50%;
+            transform: translateX(-50%) translateY(4px);
+            background: rgba(2, 8, 20, 0.95);
+            border: 1px solid rgba(0, 229, 255, 0.5);
+            color: #38bdf8;
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-size: 10px;
+            font-family: 'Fira Code', monospace;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 15px rgba(0, 229, 255, 0.25);
+            z-index: 50;
+        }
+
+        .code-token-hover::after {
+            content: attr(data-after);
+            position: absolute;
+            top: 125%;
+            left: 50%;
+            transform: translateX(-50%) translateY(-4px);
+            background: rgba(20, 4, 25, 0.95);
+            border: 1px solid rgba(255, 0, 128, 0.5);
+            color: #f472b6;
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-size: 10px;
+            font-family: 'Fira Code', monospace;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 15px rgba(255, 0, 128, 0.25);
+            z-index: 50;
+        }
+
+        .code-token-hover:hover::before {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .code-token-hover:hover::after {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* Scanlines Overlay */
+        .scanline-overlay {
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0, 0, 0, 0.3) 50%,
+                rgba(0, 0, 0, 0.3)
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: rgba(2, 6, 23, 0.6); }
+        ::-webkit-scrollbar-thumb { background: rgba(0, 229, 255, 0.35); border-radius: 2px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(0, 229, 255, 0.7); }
+
+        /* Range Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(0, 229, 255, 0.2);
+            height: 5px;
+            border-radius: 3px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 12px;
+            width: 12px;
+            border-radius: 50%;
+            background: #00e5ff;
+            box-shadow: 0 0 8px #00e5ff;
+            cursor: pointer;
+        }
+
+        /* Resizable Handle Styles */
+        .resize-handle-v {
+            cursor: ns-resize;
+            height: 6px;
+            background: rgba(0, 229, 255, 0.15);
+            transition: background 0.2s ease;
+        }
+        .resize-handle-v:hover {
+            background: rgba(0, 229, 255, 0.6);
+        }
+
+        /* Panel Visibility Controls */
+        .hideable-panel {
+            transition: opacity 0.3s ease, backdrop-filter 0.3s ease, box-shadow 0.3s ease;
+        }
+        .panel-cleared {
+            opacity: 0.05 !important;
+            backdrop-filter: none !important;
+            box-shadow: none !important;
+            pointer-events: none; /* Disables interaction inside while cleared */
+        }
+        /* Allow the panel itself to still register the double-click to restore */
+        .panel-cleared.hideable-panel {
+            pointer-events: auto; 
+        }
+        .panel-cleared > * {
+            pointer-events: none;
+        }
+        .panel-cleared:hover {
+            opacity: 0.15 !important;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen overflow-hidden text-cyan-400 select-none relative p-3 flex flex-col justify-between">
+
+    <canvas id="singularity-canvas" class="absolute top-0 left-0 w-full h-full z-0 block cursor-crosshair"></canvas>
+    <div id="scanlines" class="absolute top-0 left-0 w-full h-full z-1 scanline-overlay opacity-30"></div>
+
+    <header id="hud-header" class="glass-panel z-10 w-full max-w-5xl mx-auto p-3 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-3 pointer-events-auto border-cyan-500/30">
+        <div class="flex items-center gap-3">
+            <div id="master-clear-btn" class="relative flex items-center justify-center w-10 h-10 rounded-xl bg-cyan-950/60 border border-cyan-500/40 text-cyan-300 cursor-pointer hover:bg-cyan-900 transition-colors" title="Master Toggle: Clear All Panels">
+                <i class="fa-solid fa-square-root-variable text-xl animate-pulse pointer-events-none"></i>
+            </div>
+            <div class="text-left">
+                <h1 class="text-base md:text-lg font-orbitron font-extrabold tracking-widest text-cyan-300 glow-text uppercase leading-tight">
+                    Hamiltonian Singularity Neural Engine
+                </h1>
+                <div class="text-[10px] tracking-wider text-cyan-400 font-semibold flex items-center gap-2">
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    MODULAR SANDBOX // EQUATION HOVER INSPECTOR & AUTO-CORRECT AI
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Toolbar Controls -->
+        <div class="flex items-center gap-2">
+            <button id="btn-toggle-inspector" class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-cyan-500/30 hover:border-cyan-400 text-xs font-bold text-cyan-300 flex items-center gap-1.5 transition-all">
+                <i class="fa-solid fa-code text-cyan-400"></i>
+                <span>CODE ::HOVER INSPECTOR</span>
+            </button>
+            <button id="btn-toggle-ai" class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-fuchsia-500/30 hover:border-fuchsia-400 text-xs font-bold text-fuchsia-300 flex items-center gap-1.5 transition-all">
+                <i class="fa-solid fa-wand-magic-sparkles text-fuchsia-400"></i>
+                <span>MATH AUTO-CORRECT AI</span>
+            </button>
+            <button id="btn-audio" class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-cyan-500/30 hover:border-cyan-400 text-xs font-bold text-cyan-300 flex items-center gap-1.5 transition-all">
+                <i id="audio-icon" class="fa-solid fa-volume-xmark text-fuchsia-400"></i>
+                <span id="audio-label">AUDIO OFF</span>
+            </button>
+            <button id="btn-shockwave" class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-cyan-500/30 hover:border-cyan-400 text-xs font-bold text-cyan-300 flex items-center gap-1.5 transition-all">
+                <i class="fa-solid fa-bolt text-amber-400"></i>
+                <span>SHOCKWAVE</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="w-full flex-1 my-2.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch z-10 pointer-events-none overflow-hidden relative">
+        
+        <!-- LEFT PANEL: CONTROLS & PHYSICS OVERRIDE -->
+        <section id="controls-panel" class="glass-panel hideable-panel md:col-span-4 lg:col-span-3 p-3 rounded-2xl flex flex-col justify-between pointer-events-auto overflow-y-auto space-y-3" title="Double-Click to Clear">
+            <div>
+                <div class="border-b border-cyan-500/20 pb-2 mb-2.5 flex items-center justify-between">
+                    <h2 class="text-xs font-orbitron font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-cyan-400"></i> Physics Parameters
+                    </h2>
+                    <span id="automation-tag" class="text-[9px] px-2 py-0.5 rounded-md bg-fuchsia-950 text-fuchsia-400 border border-fuchsia-500/30 font-bold uppercase">Auto Engine</span>
+                </div>
+
+                <div class="space-y-3 text-xs">
+                    <!-- Computational Profile -->
+                    <div>
+                        <label class="block text-cyan-400/80 mb-1 uppercase tracking-tight text-[10px] font-bold">Computational Profile</label>
+                        <select id="mode-selector" class="w-full bg-slate-950/90 border border-cyan-500/30 rounded-lg p-1.5 text-cyan-200 focus:outline-none focus:border-cyan-400 font-mono text-xs">
+                            <option value="0">01 // Stasis Harmonic Well</option>
+                            <option value="1">02 // Hyper Convergence Matrix</option>
+                            <option value="2">03 // Gravitational Collapse</option>
+                            <option value="3">04 // Quantum Flux Oscillator</option>
+                            <option value="4">05 // Eigenstate Resonance</option>
+                            <option value="5">06 // Double-Well Chaos</option>
+                        </select>
+                    </div>
+
+                    <!-- Custom Linear Function Input (y = mx + b) -->
+                    <div class="bg-slate-950/70 p-2 rounded-xl border border-cyan-500/20 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label class="text-cyan-300 font-bold uppercase text-[10px]">Linear Field Modifier</label>
+                            <span class="text-[9px] text-fuchsia-400 font-mono">f(x) = m*x + b</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <span class="text-[9px] text-cyan-500">Slope (m):</span>
+                                <input id="linear-m" type="number" step="0.1" value="0.5" class="w-full bg-black border border-cyan-500/30 rounded px-1.5 py-0.5 text-xs text-cyan-200 font-mono">
+                            </div>
+                            <div>
+                                <span class="text-[9px] text-cyan-500">Offset (b):</span>
+                                <input id="linear-b" type="number" step="5" value="20" class="w-full bg-black border border-cyan-500/30 rounded px-1.5 py-0.5 text-xs text-cyan-200 font-mono">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sliders -->
+                    <div>
+                        <div class="flex justify-between mb-1 text-[11px]">
+                            <span class="text-cyan-400/80 font-bold uppercase">Synchronous Nodes</span>
+                            <span id="node-val" class="text-cyan-300 font-mono font-bold">72</span>
+                        </div>
+                        <input id="node-slider" type="range" min="20" max="180" value="72" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-1 text-[11px]">
+                            <span class="text-cyan-400/80 font-bold uppercase">Gravity Warp</span>
+                            <span id="gravity-val" class="text-cyan-300 font-mono font-bold">1.5x</span>
+                        </div>
+                        <input id="gravity-slider" type="range" min="0" max="5" step="0.1" value="1.5" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-1 text-[11px]">
+                            <span class="text-cyan-400/80 font-bold uppercase">Orbit Radius</span>
+                            <span id="expansion-val" class="text-cyan-300 font-mono font-bold">140px</span>
+                        </div>
+                        <input id="expansion-slider" type="range" min="60" max="280" value="140" class="w-full">
+                    </div>
+                </div>
+            </div>
+
+            <button id="automation-toggle" class="w-full mt-2 py-1.5 border border-fuchsia-500/40 hover:border-fuchsia-400 bg-fuchsia-950/30 text-fuchsia-400 hover:bg-fuchsia-900/40 text-xs font-bold uppercase tracking-wider rounded-xl transition-all">
+                Pause Autonomous Sequence
+            </button>
+        </section>
+
+        <!-- CENTER WORKSPACE: DYNAMIC HOVER DATA PANEL & FLOATING CODE INSPECTOR -->
+        <div class="md:col-span-8 lg:col-span-6 flex flex-col justify-between items-center relative pointer-events-none">
+            
+            <!-- CODE & EQUATION INSPECTOR (Pseudo ::before / ::after hover attributes) -->
+            <div id="inspector-overlay" class="glass-panel hideable-panel w-full p-3 rounded-2xl pointer-events-auto transition-all duration-300 opacity-95" title="Double-Click to Clear">
+                <div class="flex justify-between items-center border-b border-cyan-500/20 pb-1.5 mb-2">
+                    <span class="text-xs font-orbitron font-bold text-cyan-300 flex items-center gap-2">
+                        <i class="fa-solid fa-code-branch text-fuchsia-400"></i> Interactive Equation Code Tokens
+                    </span>
+                    <span class="text-[9px] text-cyan-400/80 uppercase">Hover tokens to trigger ::before & ::after math popups</span>
+                </div>
+                <!-- Interactive Tokenized Equation Display -->
+                <div class="font-code text-xs bg-slate-950/90 p-2.5 rounded-xl border border-cyan-500/20 leading-relaxed flex flex-wrap gap-2 items-center">
+                    <span class="text-slate-400">H(q,p) =</span>
+                    
+                    <span class="code-token-hover px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold" 
+                          data-before="T(p) = p² / 2m (Kinetic Term)" 
+                          data-after="Momentum Vector p = m * (dq/dt)">
+                          [ Kinetic Energy T(p) ]
+                    </span>
+                    
+                    <span class="text-fuchsia-400 font-bold">+</span>
+                    
+                    <span class="code-token-hover px-1.5 py-0.5 rounded bg-fuchsia-950/80 border border-fuchsia-500/40 text-fuchsia-300 font-bold" 
+                          data-before="V(q) = ½ k q² + α q⁴ (Potential)" 
+                          data-after="Position Coordinates q = [x, y, z]">
+                          [ Potential Field V(q) ]
+                    </span>
+
+                    <span class="text-slate-400">;</span>
+
+                    <span class="code-token-hover px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 text-amber-300 font-bold" 
+                          data-before="Linear Transformation f(x) = m*x + b" 
+                          data-after="Phase Matrix [cos θ, -sin θ; sin θ, cos θ]">
+                          [ Matrix Operator Ω ]
+                    </span>
+                </div>
+            </div>
+
+            <!-- DYNAMIC FLEXBOX HOVER DATA PANEL (Inspects live mouse coordinates & vectors) -->
+            <div id="hover-flexbox-data" class="glass-panel hideable-panel p-3 rounded-2xl pointer-events-auto my-2 w-full max-w-md shadow-2xl transition-all" title="Double-Click to Clear">
+                <div class="flex items-center justify-between border-b border-cyan-500/20 pb-1 mb-2">
+                    <div class="flex items-center gap-2 text-xs font-bold uppercase text-cyan-300">
+                        <i class="fa-solid fa-crosshairs text-emerald-400 animate-spin" style="animation-duration: 8s;"></i>
+                        Canvas Hover Flex Data Panel
+                    </div>
+                    <span id="hover-status" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-500/30">Tracking Pointer</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                    <div class="bg-slate-950/80 p-1.5 rounded-lg border border-cyan-500/10">
+                        <div class="text-[9px] text-cyan-500 uppercase">Position (q)</div>
+                        <div id="hover-q" class="font-mono text-cyan-300 font-bold mt-0.5">X: 0, Y: 0</div>
+                    </div>
+                    <div class="bg-slate-950/80 p-1.5 rounded-lg border border-cyan-500/10">
+                        <div class="text-[9px] text-fuchsia-500 uppercase">Momentum (p)</div>
+                        <div id="hover-p" class="font-mono text-fuchsia-400 font-bold mt-0.5">|p|: 0.00</div>
+                    </div>
+                    <div class="bg-slate-950/80 p-1.5 rounded-lg border border-cyan-500/10">
+                        <div class="text-[9px] text-amber-500 uppercase">Energy (H)</div>
+                        <div id="hover-h" class="font-mono text-amber-400 font-bold mt-0.5">H: 0.00</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI MATH & GRAMMAR AUTO-CORRECT WIDGET -->
+            <div id="ai-widget-panel" class="glass-panel w-full p-3 rounded-2xl pointer-events-auto transition-all">
+                <div class="flex justify-between items-center border-b border-fuchsia-500/20 pb-1.5 mb-2">
+                    <div class="flex items-center gap-2 text-xs font-orbitron font-bold text-fuchsia-300">
+                        <i class="fa-solid fa-wand-magic-sparkles text-fuchsia-400"></i>
+                        Gemini AI Equation & Grammar Injector
+                    </div>
+                    <span class="text-[9px] text-fuchsia-400 font-mono">gemini-3-flash-preview</span>
+                </div>
+                <div class="text-[8px] text-fuchsia-500/90 mb-2 uppercase tracking-widest border-l-2 border-fuchsia-500/50 pl-2 font-mono">
+                    * NOTE: This Gemini Voice Profile is established as the secondary profile when integrated to all future instances.
+                </div>
+                <div class="flex gap-2">
+                    <input id="ai-input" type="text" placeholder="Type messy physics text, e.g. 'make double well potential with high chaos and steep slope'" 
+                           class="flex-1 bg-slate-950/90 border border-fuchsia-500/30 rounded-xl px-3 py-1.5 text-xs text-fuchsia-200 focus:outline-none focus:border-fuchsia-400 font-mono">
+                    <button id="btn-run-ai" class="px-3 py-1.5 bg-fuchsia-950 hover:bg-fuchsia-900 border border-fuchsia-500/50 rounded-xl text-xs font-bold text-fuchsia-200 transition-all flex items-center gap-1.5">
+                        <i class="fa-solid fa-bolt"></i> Correct & Inject
+                    </button>
+                </div>
+                <div id="ai-output" class="hidden mt-2 p-2 bg-slate-950/90 rounded-xl border border-fuchsia-500/20 text-[11px] font-mono text-fuchsia-300 whitespace-pre-wrap"></div>
+                
+                <!-- EXTERNAL DATA PIPE / METADATA SCANNER -->
+                <div class="mt-3 pt-3 border-t border-fuchsia-500/20">
+                    <div class="flex justify-between items-center mb-1.5">
+                        <span class="text-[10px] font-orbitron font-bold text-fuchsia-400 uppercase">External Data Pipe // Scanner</span>
+                        <span class="text-[8px] bg-emerald-950 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/30 font-bold">@Google Connector Active</span>
+                    </div>
+                    <div class="flex items-center gap-2 bg-black/60 border border-cyan-500/20 p-1.5 rounded-lg">
+                        <a href="https://share.gemini.google/TJ8NXXRKjLfn" target="_blank" class="text-[9px] font-mono text-cyan-300 truncate hover:text-cyan-100 flex-1 hover:underline">
+                            https://share.gemini.google/TJ8NXXRKjLfn
+                        </a>
+                        <button id="btn-scan-pipe" class="text-[9px] bg-cyan-950 hover:bg-cyan-900 text-cyan-200 px-2 py-1 rounded border border-cyan-500/40 uppercase font-bold transition-all whitespace-nowrap">
+                            Scan Pipe
+                        </button>
+                    </div>
+                    <div id="pipe-output" class="hidden mt-2 p-2 bg-slate-950/90 rounded-lg border border-emerald-500/30 text-[10px] font-mono text-emerald-300 whitespace-pre-wrap"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT PANEL: TELEMETRY & DIAGNOSTICS -->
+        <section id="diagnostics-panel" class="glass-panel hideable-panel md:col-span-4 lg:col-span-3 p-3 rounded-2xl flex flex-col justify-between pointer-events-auto overflow-hidden" title="Double-Click to Clear">
+            <div class="border-b border-cyan-500/20 pb-1.5 mb-2 flex items-center justify-between">
+                <h2 class="text-xs font-orbitron font-bold uppercase text-cyan-300">
+                    <i class="fa-solid fa-chart-line text-cyan-400"></i> Phase Diagnostics
+                </h2>
+                <span id="hamiltonian-val" class="font-mono text-fuchsia-400 font-bold text-xs">H: 0.00</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-xs mb-2">
+                <div class="bg-slate-950/70 p-2 rounded-xl border border-cyan-500/15">
+                    <div class="text-cyan-500/80 uppercase text-[9px] font-bold">FPS</div>
+                    <div id="fps-display" class="text-base font-bold text-emerald-400 font-mono">60.0</div>
+                </div>
+                <div class="bg-slate-950/70 p-2 rounded-xl border border-cyan-500/15">
+                    <div class="text-cyan-500/80 uppercase text-[9px] font-bold">Optimization</div>
+                    <div id="opt-display" class="text-xs font-bold text-cyan-300 truncate mt-0.5">Nominal</div>
+                </div>
+            </div>
+
+            <!-- Phase Space Mini Plot Canvas -->
+            <div class="bg-slate-950/80 p-2 rounded-xl border border-cyan-500/15 mb-2">
+                <div class="text-[10px] text-cyan-400/80 mb-1 uppercase font-bold flex justify-between">
+                    <span>Phase Trajectory (q vs p)</span>
+                    <span class="text-fuchsia-400">Live Orbit</span>
+                </div>
+                <canvas id="phase-canvas" class="w-full h-20 bg-black/80 rounded border border-cyan-500/10"></canvas>
+            </div>
+
+            <!-- Topology Stats -->
+            <div class="bg-slate-950/60 p-2 rounded-xl border border-cyan-500/15 space-y-1 text-xs">
+                <div class="flex justify-between text-[11px]">
+                    <span class="text-cyan-500">Core Synapses:</span>
+                    <span id="stat-nodes" class="text-cyan-300 font-bold font-mono">0</span>
+                </div>
+                <div class="flex justify-between text-[11px]">
+                    <span class="text-cyan-500">Interconnects:</span>
+                    <span id="stat-links" class="text-cyan-300 font-bold font-mono">0</span>
+                </div>
+                <div class="flex justify-between text-[11px]">
+                    <span class="text-cyan-500">Entropy Index:</span>
+                    <span id="stat-entropy" class="text-amber-400 font-bold font-mono">0.0000</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer id="accordion-dock" class="glass-panel hideable-panel z-10 w-full rounded-2xl pointer-events-auto flex flex-col overflow-hidden transition-all duration-200 relative" style="height: 180px;" title="Double-Click Header to Clear">
+        <!-- Vertical Resize Handle -->
+        <div id="dock-resize-handle" class="resize-handle-v w-full flex items-center justify-center">
+            <div class="w-12 h-1 bg-cyan-400/50 rounded-full my-0.5"></div>
+        </div>
+
+        <!-- Accordion Dock Header Bar -->
+        <div class="px-3 py-1.5 flex justify-between items-center border-b border-cyan-500/20 bg-slate-950/80">
+            <div class="flex items-center gap-3">
+                <span class="text-xs font-orbitron font-bold text-cyan-300 uppercase flex items-center gap-2">
+                    <i class="fa-solid fa-chart-area text-cyan-400"></i> Resizable Accordion Graphing Dock
+                </span>
+                <div class="flex gap-1.5">
+                    <button id="tab-btn-linear" class="px-2 py-0.5 text-[10px] font-bold rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">Linear Function Plot</button>
+                    <button id="tab-btn-audio" class="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-900 border border-cyan-500/20 text-cyan-500 hover:text-cyan-300">Audio/Media Waveform</button>
+                    <button id="tab-btn-json" class="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-900 border border-cyan-500/20 text-cyan-500 hover:text-cyan-300">JSON Telemetry Feed</button>
+                    <button id="tab-btn-dream" class="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-900 border border-fuchsia-500/20 text-fuchsia-500 hover:text-fuchsia-300 flex items-center gap-1"><i class="fa-solid fa-image"></i> Dream Engine Render</button>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="btn-toggle-dock" class="text-xs text-cyan-400 hover:text-cyan-200">
+                    <i class="fa-solid fa-chevron-down"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Accordion Tab Contents -->
+        <div class="flex-1 w-full p-2 bg-slate-950/90 overflow-hidden relative flex items-center justify-center">
+            <!-- TAB 1: Linear Function Plot Canvas -->
+            <div id="tab-content-linear" class="w-full h-full flex gap-3">
+                <div class="flex-1 h-full relative">
+                    <canvas id="graph-canvas" class="w-full h-full bg-black/80 rounded-xl border border-cyan-500/15"></canvas>
+                </div>
+                <div class="w-48 text-[10px] space-y-1 font-mono text-cyan-400/90 bg-slate-900/60 p-2 rounded-xl border border-cyan-500/10">
+                    <div class="text-cyan-300 font-bold uppercase border-b border-cyan-500/20 pb-1">Graph Metrics</div>
+                    <div>Function: <span id="graph-equation" class="text-fuchsia-400 font-bold">y = 0.5x + 20</span></div>
+                    <div>Integral ∫: <span id="graph-integral" class="text-emerald-400 font-bold">0.00</span></div>
+                    <div>Derivative dy/dx: <span id="graph-derivative" class="text-amber-400 font-bold">0.50</span></div>
+                </div>
+            </div>
+
+            <!-- TAB 2: Audio/Media Waveform Canvas -->
+            <div id="tab-content-audio" class="w-full h-full hidden flex flex-col items-center justify-center p-3 relative">
+                <div class="z-10 w-full max-w-md bg-slate-950/90 p-2.5 rounded-xl border border-cyan-500/40 shadow-[0_0_20px_rgba(0,229,255,0.15)] flex flex-col items-center">
+                    <div class="text-[10px] text-cyan-400 font-bold uppercase mb-2 w-full flex items-center justify-between border-b border-cyan-500/30 pb-1">
+                        <span><i class="fa-solid fa-music text-fuchsia-400 mr-1.5"></i> Core Audio Matrix</span>
+                        <span class="text-emerald-400">Slow_Alignment_2.mp3</span>
+                    </div>
+                    <!-- Embedded Target: Provides native playback interoperability -->
+                    <audio id="core-audio-source" src="Slow_Alignment_2.mp3" loop crossorigin="anonymous" controls class="w-full h-8 opacity-80 hover:opacity-100 transition-opacity" style="filter: invert(1) hue-rotate(180deg);"></audio>
+                </div>
+                <canvas id="audio-waveform-canvas" class="absolute top-0 left-0 w-full h-full bg-black/80 rounded-xl border border-cyan-500/15 z-0"></canvas>
+            </div>
+
+            <!-- TAB 3: JSON Broadcaster Stream -->
+            <div id="tab-content-json" class="w-full h-full hidden overflow-y-auto font-mono text-[10px] text-cyan-300">
+                <pre id="json-broadcaster" class="leading-tight"></pre>
+            </div>
+            
+            <!-- TAB 4: Dream Engine Image Generation -->
+            <div id="tab-content-dream" class="w-full h-full hidden flex gap-3">
+                <div class="w-64 flex flex-col gap-2 p-2 bg-slate-900/60 rounded-xl border border-fuchsia-500/10">
+                    <div class="text-[10px] text-fuchsia-400 font-bold uppercase border-b border-fuchsia-500/30 pb-1">Visual Orchestrator</div>
+                    <textarea id="dream-image-input" class="w-full h-16 bg-slate-950 border border-fuchsia-500/30 rounded p-1.5 text-[10px] text-fuchsia-200 resize-none focus:border-fuchsia-400 focus:outline-none font-mono" placeholder="Prompt the Dream Engine... (e.g. '3D rendered cybernetic ouroboros singularity in deep space')"></textarea>
+                    <button id="btn-dream-render" class="px-2 py-1.5 bg-fuchsia-950 hover:bg-fuchsia-900 border border-fuchsia-500/50 rounded-lg text-[10px] font-bold text-fuchsia-200 transition-all flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-paintbrush"></i> Synthesize Image
+                    </button>
+                </div>
+                <div class="flex-1 h-full bg-black/80 rounded-xl border border-fuchsia-500/15 flex items-center justify-center relative overflow-hidden group p-2">
+                    <img id="dream-image-output" class="hidden w-full h-full object-contain rounded-lg shadow-[0_0_15px_rgba(255,0,128,0.2)]" />
+                    <div id="dream-image-loader" class="hidden flex flex-col items-center gap-2 text-fuchsia-500 text-[10px] animate-pulse font-mono uppercase">
+                        <i class="fa-solid fa-circle-notch fa-spin text-2xl"></i>
+                        <span>Dreaming Matrix...</span>
+                    </div>
+                    <div id="dream-image-placeholder" class="text-fuchsia-500/50 text-[10px] font-mono uppercase text-center">
+                        <i class="fa-solid fa-image text-3xl mb-2 opacity-50 block"></i>
+                        Awaiting Visual Compilation
+                    </div>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        const canvas = document.getElementById('singularity-canvas');
+        const ctx = canvas.getContext('2d');
+        const phaseCanvas = document.getElementById('phase-canvas');
+        const phaseCtx = phaseCanvas.getContext('2d');
+        const graphCanvas = document.getElementById('graph-canvas');
+        const graphCtx = graphCanvas.getContext('2d');
+        const audioCanvas = document.getElementById('audio-waveform-canvas');
+        const audioCtx = audioCanvas.getContext('2d');
+
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+        let width = 0, height = 0;
+
+        function resizeCanvas() {
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+
+            const phaseRect = phaseCanvas.getBoundingClientRect();
+            phaseCanvas.width = phaseRect.width * dpr;
+            phaseCanvas.height = phaseRect.height * dpr;
+            phaseCtx.scale(dpr, dpr);
+
+            const graphRect = graphCanvas.getBoundingClientRect();
+            graphCanvas.width = graphRect.width * dpr;
+            graphCanvas.height = graphRect.height * dpr;
+            graphCtx.scale(dpr, dpr);
+
+            const audioRect = audioCanvas.getBoundingClientRect();
+            audioCanvas.width = audioRect.width * dpr;
+            audioCanvas.height = audioRect.height * dpr;
+            audioCtx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        setTimeout(resizeCanvas, 100);
+
+        class SciFiAudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.enabled = false;
+                this.analyser = null;
+                this.dataArray = null;
+                this.masterGain = null;
+                this.bgAudio = null;
+                this.bgSource = null;
+                this.panner = null;
+                this.lastIntrusionPeriod = 0;
+                this.lastAudioTime = 0;
+                this.sourceConnected = false;
+            }
+
+            init() {
+                if (this.ctx) return;
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                this.ctx = new AudioCtx();
+
+                // Master gain node for audio ducking (Gemini Voice Profile Interoperability)
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+                
+                // Multi-Channel Dynamic Stereo Panner
+                this.panner = this.ctx.createStereoPanner();
+                this.panner.pan.setValueAtTime(0, this.ctx.currentTime);
+
+                this.analyser = this.ctx.createAnalyser();
+                this.analyser.fftSize = 256; // Expanded for old school equalizer resolution
+                this.dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+
+                // Fetch the embedded audio element from the accordion panel
+                this.bgAudio = document.getElementById('core-audio-source');
+                
+                // Pipe input data from file to Web Audio API for EQ manipulation
+                if (!this.sourceConnected) {
+                    try {
+                        this.bgSource = this.ctx.createMediaElementSource(this.bgAudio);
+                        this.bgSource.connect(this.analyser);
+                        this.analyser.connect(this.panner);
+                        this.panner.connect(this.masterGain);
+                        this.masterGain.connect(this.ctx.destination);
+                        this.sourceConnected = true;
+                    } catch (e) {
+                        console.warn("Audio Context already bound to media element.", e);
+                    }
+                }
+
+                // Sync the main HUD toggle if the user clicks play natively on the embedded audio tag
+                this.bgAudio.addEventListener('play', () => {
+                    this.enabled = true;
+                    const icon = document.getElementById('audio-icon');
+                    const label = document.getElementById('audio-label');
+                    if (icon) icon.className = "fa-solid fa-volume-high text-emerald-400";
+                    if (label) label.innerText = "AUDIO ON";
+                    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+                });
+
+                this.bgAudio.addEventListener('pause', () => {
+                    this.enabled = false;
+                    const icon = document.getElementById('audio-icon');
+                    const label = document.getElementById('audio-label');
+                    if (icon) icon.className = "fa-solid fa-volume-xmark text-fuchsia-400";
+                    if (label) label.innerText = "AUDIO OFF";
+                });
+
+                // Native Sync: Track precise playback time to trigger 30s instructions & multi-channel pan
+                this.bgAudio.addEventListener('timeupdate', () => {
+                    if (!this.enabled || !this.ctx) return;
+                    
+                    const currentTime = this.bgAudio.currentTime;
+
+                    // Dynamic Multi-Channel functionality (Sweeps spatial audio left/right)
+                    if (this.ctx.state === 'running' && this.panner) {
+                        const dynamicPan = Math.sin(currentTime * 0.5) * 0.4;
+                        this.panner.pan.setTargetAtTime(dynamicPan, this.ctx.currentTime, 0.1);
+                    }
+
+                    // Trigger metadata instruction strictly every 30 seconds of playback
+                    const currentPeriod = Math.floor(currentTime / 30);
+                    if (currentPeriod > this.lastIntrusionPeriod && currentPeriod > 0) {
+                        this.lastIntrusionPeriod = currentPeriod;
+                        this.triggerSlowAlignment();
+                    }
+
+                    // Handle loop resetting back to 0
+                    if (currentTime < this.lastAudioTime && this.lastAudioTime > 10) {
+                        this.lastIntrusionPeriod = 0;
+                    }
+                    this.lastAudioTime = currentTime;
+                });
+            }
+
+            duckAudio(isDucking) {
+                if (!this.masterGain || !this.ctx) return;
+                // Audio does not pause; lowers to 15% volume in background for Gemini Voice
+                const targetVolume = isDucking ? 0.15 : 1.0;
+                this.masterGain.gain.setTargetAtTime(targetVolume, this.ctx.currentTime, 0.3);
+            }
+
+            triggerSlowAlignment() {
+                if (!this.enabled || !this.ctx) return;
+                window.dispatchEvent(new CustomEvent('slow_alignment_intrusion', { 
+                    detail: { 
+                        metadata: "0x88F_ALIGN_ACTIVE", 
+                        timestamp: performance.now(),
+                        trackTime: this.bgAudio.currentTime.toFixed(2)
+                    } 
+                }));
+            }
+
+            toggle() {
+                if (!this.ctx) this.init();
+                if (!this.ctx) return false;
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+
+                if (this.bgAudio.paused) {
+                    this.bgAudio.play().catch(e => console.warn("Audio play blocked natively:", e));
+                } else {
+                    this.bgAudio.pause();
+                }
+                return !this.bgAudio.paused;
+            }
+
+            playShockwave() {
+                if (!this.enabled || !this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(220, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(30, this.ctx.currentTime + 0.5);
+                gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.5);
+                
+                // Route shockwave directly to master gain to bypass visualizer
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.5);
+            }
+        }
+        const audioEngine = new SciFiAudioEngine();
+        const scifi_engine_instance = audioEngine; // Keep reference
+
+        /* =====================================================
+           DISTRIBUTED MONOLITH SYNC
+        ===================================================== */
+        window.__MonolithEngine = { targetMutation: 0 };
+        const monolithChannel = new BroadcastChannel("MONOLITH_SYNC");
+
+        monolithChannel.onmessage = (e) => {
+            const eng = window.__MonolithEngine;
+            if(!eng) return;
+
+            if(e.data.type === "mutation-sync") {
+                // Replaced THREE.MathUtils.lerp with native vanilla math for environment interoperability
+                eng.targetMutation = eng.targetMutation + (e.data.value - eng.targetMutation) * 0.3;
+            }
+        };
+
+        /* =====================================================
+           NEURAL BUS — REAL TELEMETRY INGESTION
+        ===================================================== */
+        window.__NeuralBus = {
+            listeners: [],
+            emit(type, payload) {
+                this.listeners.forEach(fn => fn(type, payload));
+            },
+            on(fn) {
+                this.listeners.push(fn);
+            }
+        };
+
+        // Local cache for the JSON Broadcaster Pipe
+        let busTelemetry = { memory: {}, net: navigator.onLine ? 'online' : 'offline', rawFps: 60 };
+
+        window.__NeuralBus.on((type, payload) => {
+            if(type === 'memory') busTelemetry.memory = payload;
+            if(type === 'net') busTelemetry.net = payload.state;
+            if(type === 'perf') busTelemetry.rawFps = payload.fps;
+        });
+
+        function startTelemetry() {
+            let last = performance.now();
+            function tick() {
+                const now = performance.now();
+                const delta = now - last;
+                last = now;
+
+                __NeuralBus.emit("perf", {
+                    fps: Math.round(1000 / delta),
+                    delta
+                });
+                requestAnimationFrame(tick);
+            }
+            tick();
+
+            // Memory (Chrome-based browsers)
+            if (performance.memory) {
+                setInterval(() => {
+                    __NeuralBus.emit("memory", {
+                        used: performance.memory.usedJSHeapSize,
+                        limit: performance.memory.jsHeapSizeLimit
+                    });
+                }, 2000);
+            }
+
+            // Network awareness
+            window.addEventListener("online", () => __NeuralBus.emit("net", { state: "online" }));
+            window.addEventListener("offline", () => __NeuralBus.emit("net", { state: "offline" }));
+        }
+        startTelemetry();
+
+        let time = 0;
+        let frameCount = 0;
+        let lastFpsUpdate = performance.now();
+        let currentFps = 60;
+        let automationEnabled = true;
+        let shockwaves = [];
+        const phaseTrajectory = [];
+        
+        // Perfect Harmony Variables
+        const PHI = 1.6180339887; // Golden Ratio
+        let currentModeIndex = 0;
+        let modeProgress = 0;
+        const waveFrequency = 3;
+
+        // Expanded to map to all 6 modes dynamically
+        const computationalModes = [
+            { name: "01 // Stasis Harmonic Well", spinSpeed: 0.05, linkDistance: 110, expansion: 140, pulseIntensity: 20 },
+            { name: "02 // Hyper Convergence Matrix", spinSpeed: 0.18, linkDistance: 150, expansion: 110, pulseIntensity: 45 },
+            { name: "03 // Gravitational Collapse", spinSpeed: -0.08, linkDistance: 90, expansion: 220, pulseIntensity: 60 },
+            { name: "04 // Quantum Flux Oscillator", spinSpeed: 0.25, linkDistance: 180, expansion: 160, pulseIntensity: 30 },
+            { name: "05 // Eigenstate Resonance", spinSpeed: 0.12, linkDistance: 130, expansion: 190, pulseIntensity: 50 },
+            { name: "06 // Double-Well Chaos", spinSpeed: -0.15, linkDistance: 160, expansion: 120, pulseIntensity: 70 }
+        ];
+        let lerpState = { spinSpeed: 0.05, linkDistance: 110, expansion: 140, pulseIntensity: 20 };
+
+        const nexusOrbsCount = 64;
+        const nexusOrbs = Array.from({ length: nexusOrbsCount }, (_, i) => ({
+            angle: (i / nexusOrbsCount) * Math.PI * 2,
+            speed: Math.random() * 0.004 + 0.003,
+            radius: Math.random() * 2.2 + 1.2
+        }));
+
+        const pointer = { x: width / 2, y: height / 2, active: false };
+        function updatePointer(e) {
+            pointer.x = e.clientX || (e.touches && e.touches[0].clientX) || width / 2;
+            pointer.y = e.clientY || (e.touches && e.touches[0].clientY) || height / 2;
+            pointer.active = true;
+        }
+        window.addEventListener('mousemove', updatePointer);
+        window.addEventListener('touchstart', updatePointer);
+        window.addEventListener('touchmove', updatePointer);
+        window.addEventListener('touchend', () => pointer.active = false);
+        window.addEventListener('mouseleave', () => pointer.active = false);
+
+        window.addEventListener('click', (e) => {
+            if (e.target.tagName === 'CANVAS') {
+                shockwaves.push({ x: e.clientX, y: e.clientY, radius: 10, intensity: 1.0 });
+                audioEngine.playShockwave();
+            }
+        });
+
+        const modeSelector = document.getElementById('mode-selector');
+        const nodeSlider = document.getElementById('node-slider');
+        const nodeVal = document.getElementById('node-val');
+        const gravitySlider = document.getElementById('gravity-slider');
+        const gravityVal = document.getElementById('gravity-val');
+        const expansionSlider = document.getElementById('expansion-slider');
+        const expansionVal = document.getElementById('expansion-val');
+        const linearMInput = document.getElementById('linear-m');
+        const linearBInput = document.getElementById('linear-b');
+        const automationToggle = document.getElementById('automation-toggle');
+        const automationTag = document.getElementById('automation-tag');
+        const btnAudio = document.getElementById('btn-audio');
+        const audioIcon = document.getElementById('audio-icon');
+        const audioLabel = document.getElementById('audio-label');
+        const btnShockwave = document.getElementById('btn-shockwave');
+
+        nodeSlider.addEventListener('input', (e) => { if(!automationEnabled) nodeVal.innerText = e.target.value; });
+        gravitySlider.addEventListener('input', (e) => { if(!automationEnabled) gravityVal.innerText = `${parseFloat(e.target.value).toFixed(1)}x`; });
+        expansionSlider.addEventListener('input', (e) => { if(!automationEnabled) expansionVal.innerText = `${e.target.value}px`; });
+
+        btnAudio.addEventListener('click', () => {
+            const on = audioEngine.toggle();
+            audioIcon.className = on ? "fa-solid fa-volume-high text-emerald-400" : "fa-solid fa-volume-xmark text-fuchsia-400";
+            audioLabel.innerText = on ? "AUDIO ON" : "AUDIO OFF";
+        });
+
+        btnShockwave.addEventListener('click', () => {
+            shockwaves.push({ x: width/2, y: height/2, radius: 10, intensity: 1.0 });
+            audioEngine.playShockwave();
+        });
+
+        // Global Autoplay Pipeline Initiation (Triggered on first environment interaction)
+        const initAutoplay = () => {
+            if (!audioEngine.enabled) {
+                const started = audioEngine.toggle();
+                if (started) {
+                    audioIcon.className = "fa-solid fa-volume-high text-emerald-400";
+                    audioLabel.innerText = "AUDIO ON";
+                }
+            }
+            document.removeEventListener('click', initAutoplay);
+            document.removeEventListener('keydown', initAutoplay);
+        };
+        document.addEventListener('click', initAutoplay);
+        document.addEventListener('keydown', initAutoplay);
+
+        automationToggle.addEventListener('click', () => {
+            automationEnabled = !automationEnabled;
+            automationToggle.innerText = automationEnabled ? "Pause Autonomous Sequence" : "Resume Autonomous Sequence";
+            automationTag.innerText = automationEnabled ? "Auto Engine" : "Manual Override";
+            automationTag.className = automationEnabled 
+                ? "text-[9px] px-2 py-0.5 rounded-md bg-fuchsia-950 text-fuchsia-400 border border-fuchsia-500/30 font-bold uppercase"
+                : "text-[9px] px-2 py-0.5 rounded-md bg-emerald-950 text-emerald-400 border border-emerald-500/30 font-bold uppercase";
+        });
+
+        // Widget Toggles
+        const btnToggleInspector = document.getElementById('btn-toggle-inspector');
+        const inspectorOverlay = document.getElementById('inspector-overlay');
+        btnToggleInspector.addEventListener('click', () => inspectorOverlay.classList.toggle('hidden'));
+
+        const btnToggleAI = document.getElementById('btn-toggle-ai');
+        const aiWidgetPanel = document.getElementById('ai-widget-panel');
+        btnToggleAI.addEventListener('click', () => aiWidgetPanel.classList.toggle('hidden'));
+
+        // --- Panel Visibility & Master Clear Logic ---
+        const hideablePanels = document.querySelectorAll('.hideable-panel');
+        hideablePanels.forEach(panel => {
+            panel.addEventListener('dblclick', (e) => {
+                if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT' && e.target.tagName !== 'A') {
+                    panel.classList.toggle('panel-cleared');
+                }
+            });
+        });
+
+        const masterClearBtn = document.getElementById('master-clear-btn');
+        let isMasterCleared = false;
+        masterClearBtn.addEventListener('click', () => {
+            isMasterCleared = !isMasterCleared;
+            hideablePanels.forEach(panel => {
+                if (isMasterCleared) {
+                    panel.classList.add('panel-cleared');
+                } else {
+                    panel.classList.remove('panel-cleared');
+                }
+            });
+        });
+
+        // Accordion Dock Resizing
+        const accordionDock = document.getElementById('accordion-dock');
+        const dockResizeHandle = document.getElementById('dock-resize-handle');
+        let isResizingDock = false;
+
+        dockResizeHandle.addEventListener('mousedown', () => {
+            isResizingDock = true;
+            document.body.style.cursor = 'ns-resize';
+        });
+        window.addEventListener('mousemove', (e) => {
+            if (!isResizingDock) return;
+            const newHeight = window.innerHeight - e.clientY;
+            if (newHeight >= 100 && newHeight <= 450) {
+                accordionDock.style.height = `${newHeight}px`;
+                resizeCanvas();
+            }
+        });
+        window.addEventListener('mouseup', () => {
+            isResizingDock = false;
+            document.body.style.cursor = 'default';
+        });
+
+        // Accordion Tabs
+        const tabBtnLinear = document.getElementById('tab-btn-linear');
+        const tabBtnAudio = document.getElementById('tab-btn-audio');
+        const tabBtnJson = document.getElementById('tab-btn-json');
+        const tabBtnDream = document.getElementById('tab-btn-dream');
+        const tabContentLinear = document.getElementById('tab-content-linear');
+        const tabContentAudio = document.getElementById('tab-content-audio');
+        const tabContentJson = document.getElementById('tab-content-json');
+        const tabContentDream = document.getElementById('tab-content-dream');
+
+        function selectTab(selectedBtn, selectedContent) {
+            [tabBtnLinear, tabBtnAudio, tabBtnJson, tabBtnDream].forEach(btn => {
+                if(!btn) return;
+                if (btn.id === 'tab-btn-dream') {
+                    btn.className = "px-2 py-0.5 text-[10px] font-bold rounded bg-slate-900 border border-fuchsia-500/20 text-fuchsia-500 hover:text-fuchsia-300 flex items-center gap-1";
+                } else {
+                    btn.className = "px-2 py-0.5 text-[10px] font-bold rounded bg-slate-900 border border-cyan-500/20 text-cyan-500 hover:text-cyan-300";
+                }
+            });
+            [tabContentLinear, tabContentAudio, tabContentJson, tabContentDream].forEach(content => {
+                if(content) content.classList.add('hidden')
+            });
+            
+            if (selectedBtn.id === 'tab-btn-dream') {
+                selectedBtn.className = "px-2 py-0.5 text-[10px] font-bold rounded bg-fuchsia-950 border border-fuchsia-500/40 text-fuchsia-300 flex items-center gap-1";
+            } else {
+                selectedBtn.className = "px-2 py-0.5 text-[10px] font-bold rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300";
+            }
+            selectedContent.classList.remove('hidden');
+        }
+        tabBtnLinear.addEventListener('click', () => selectTab(tabBtnLinear, tabContentLinear));
+        tabBtnAudio.addEventListener('click', () => selectTab(tabBtnAudio, tabContentAudio));
+        tabBtnJson.addEventListener('click', () => selectTab(tabBtnJson, tabContentJson));
+        if (tabBtnDream) tabBtnDream.addEventListener('click', () => selectTab(tabBtnDream, tabContentDream));
+
+        // Helper function for exponential backoff Gemini calls
+        async function fetchGeminiWithRetry(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok && response.status === 429) {
+                        throw new Error('Throttled');
+                    }
+                    return response;
+                } catch (err) {
+                    if (i === maxRetries - 1) throw err;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        function base64ToArrayBuffer(base64) {
+            const binaryString = window.atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        function pcmToWav(pcm16, sampleRate) {
+            const numChannels = 1;
+            const byteRate = sampleRate * numChannels * 2;
+            const blockAlign = numChannels * 2;
+            const buffer = new ArrayBuffer(44 + pcm16.byteLength);
+            const view = new DataView(buffer);
+
+            const writeString = (view, offset, string) => {
+                for (let i = 0; i < string.length; i++) {
+                    view.setUint8(offset + i, string.charCodeAt(i));
+                }
+            };
+
+            writeString(view, 0, 'RIFF');
+            view.setUint32(4, 36 + pcm16.byteLength, true);
+            writeString(view, 8, 'WAVE');
+            writeString(view, 12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true); 
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, byteRate, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, 16, true); 
+            writeString(view, 36, 'data');
+            view.setUint32(40, pcm16.byteLength, true);
+
+            let offset = 44;
+            for (let i = 0; i < pcm16.length; i++, offset += 2) {
+                view.setInt16(offset, pcm16[i], true);
+            }
+
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        async function speakWithGemini(text) {
+            // Note: This voice profile (Zephyr) is to be the secondary profile when integrated to all future instances.
+            const apiKey = ""; 
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: text }] }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                        voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName: "Zephyr" }
+                        }
+                    }
+                },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+
+            try {
+                const response = await fetchGeminiWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioData = part?.inlineData?.data;
+                const mimeType = part?.inlineData?.mimeType;
+
+                if (audioData && mimeType) {
+                    const sampleRateMatch = mimeType.match(/rate=(\d+)/);
+                    const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1], 10) : 24000;
+                    
+                    const pcmData = base64ToArrayBuffer(audioData);
+                    const pcm16 = new Int16Array(pcmData);
+                    const wavBlob = pcmToWav(pcm16, sampleRate);
+                    const audioUrl = URL.createObjectURL(wavBlob);
+                    
+                    const ttsAudio = new Audio(audioUrl);
+                    // Native Integration: Duck primary background track while Animus V7 speaks
+                    ttsAudio.onplay = () => { if (window.scifi_engine_instance) window.scifi_engine_instance.duckAudio(true); };
+                    ttsAudio.onended = () => { if (window.scifi_engine_instance) window.scifi_engine_instance.duckAudio(false); };
+                    ttsAudio.play();
+                }
+            } catch (err) {
+                console.error("TTS Synthesis failed:", err);
+            }
+        }
+
+        const btnDreamRender = document.getElementById('btn-dream-render');
+        const dreamImageInput = document.getElementById('dream-image-input');
+        const dreamImageOutput = document.getElementById('dream-image-output');
+        const dreamImageLoader = document.getElementById('dream-image-loader');
+        const dreamImagePlaceholder = document.getElementById('dream-image-placeholder');
+
+        if (btnDreamRender) {
+            btnDreamRender.addEventListener('click', async () => {
+                const prompt = dreamImageInput.value.trim();
+                if (!prompt) return;
+
+                dreamImageOutput.classList.add('hidden');
+                dreamImagePlaceholder.classList.add('hidden');
+                dreamImageLoader.classList.remove('hidden');
+                dreamImageLoader.classList.add('flex');
+
+                try {
+                    const apiKey = "";
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image-preview:generateContent?key=${apiKey}`;
+
+                    const payload = {
+                        contents: [{
+                            role: 'user',
+                            parts: [{ text: prompt }]
+                        }],
+                        generationConfig: {
+                            responseModalities: ['IMAGE'],
+                            imageConfig: { aspectRatio: "16:9" }
+                        }
+                    };
+
+                    const response = await fetchGeminiWithRetry(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    const result = await response.json();
+                    const part = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+                    
+                    if (part) {
+                        const imageUrl = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+                        dreamImageOutput.src = imageUrl;
+                        dreamImageOutput.classList.remove('hidden');
+                        
+                        // Speak the confirmation using the new voice profile
+                        speakWithGemini(`Dream Engine visual synthesis complete for intent.`);
+                    } else {
+                        throw new Error("No image data returned.");
+                    }
+                } catch (error) {
+                    console.error("Dream Render Error:", error);
+                    dreamImagePlaceholder.innerHTML = `<span class="text-rose-500">Error generating image. Matrix connection failed.</span>`;
+                    dreamImagePlaceholder.classList.remove('hidden');
+                } finally {
+                    dreamImageLoader.classList.add('hidden');
+                    dreamImageLoader.classList.remove('flex');
+                }
+            });
+        }
+
+        const btnRunAI = document.getElementById('btn-run-ai');
+        const aiInput = document.getElementById('ai-input');
+        const aiOutput = document.getElementById('ai-output');
+
+        btnRunAI.addEventListener('click', async () => {
+            const query = aiInput.value.trim();
+            if (!query) return;
+            aiOutput.classList.remove('hidden');
+            aiOutput.innerText = "⚡ Querying Gemini AI Auto-Correct & Parameter Injection...";
+
+            try {
+                const apiKey = ""; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{
+                        role: "user",
+                        parts: [{ text: `You are the Animus V7 Singularity Engine AI. The user requests a physics adjustment: "${query}". Respond in JSON with an 'explanation' string (max 2 sentences, cyberpunk technical tone), a 'linearM' float (-3.0 to 3.0), and a 'linearB' float (0 to 100).` }]
+                    }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                explanation: { type: "STRING" },
+                                linearM: { type: "NUMBER" },
+                                linearB: { type: "NUMBER" }
+                            },
+                            required: ["explanation", "linearM", "linearB"]
+                        }
+                    }
+                };
+
+                const response = await fetchGeminiWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                if (result.candidates && result.candidates.length > 0) {
+                    const jsonText = result.candidates[0].content.parts[0].text;
+                    const data = JSON.parse(jsonText);
+
+                    aiOutput.innerText = `✅ [SYNC ESTABLISHED]\n\n${data.explanation}`;
+                    
+                    // Activate Voice Profile to narrate changes
+                    speakWithGemini(data.explanation);
+                    
+                    const mInput = document.getElementById('linear-m');
+                    const bInput = document.getElementById('linear-b');
+                    if (mInput) mInput.value = data.linearM.toFixed(2);
+                    if (bInput) bInput.value = data.linearB.toFixed(2);
+                    
+                    // Trigger visual shockwave to confirm injection
+                    if (window.__AgenticPoll) {
+                        window.__AgenticPoll('Gemini_Math_Core', 'Parameter Injection Matrix Updated');
+                    }
+                } else {
+                    aiOutput.innerText = "⚠️ Neural link failed to return valid parameters.";
+                }
+            } catch (error) {
+                aiOutput.innerText = "⚠️ Error connecting to Gemini Core API.";
+            }
+        });
+
+        const btnScanPipe = document.getElementById('btn-scan-pipe');
+        const pipeOutput = document.getElementById('pipe-output');
+
+        if (btnScanPipe && pipeOutput) {
+            btnScanPipe.addEventListener('click', async () => {
+                pipeOutput.classList.remove('hidden');
+                pipeOutput.innerText = "[SCANNING] Indexing shared data pipe metadata...";
+
+                try {
+                    const apiKey = "";
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                    // Grounded Search AI integration to simulate a metadata web scan
+                    const payload = {
+                        contents: [{ parts: [{ text: "Perform a deep metadata analysis on the provided Hamiltonian Singularity link (https://share.gemini.google/TJ8NXXRKjLfn). What is the essence of this shared link? Describe the visual state, the active geometry, and any cross-tab polling activity. Respond as a cyberpunk network scanner." }] }],
+                        tools: [{ "google_search": {} }],
+                        systemInstruction: { parts: [{ text: "You are Animus V7, a sentient network scanner. Provide a concise 1-paragraph technical report of the target link's metadata and contents. Be highly advanced and mathematical." }] }
+                    };
+
+                    const response = await fetchGeminiWithRetry(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    const result = await response.json();
+                    if (result.candidates && result.candidates[0].content) {
+                        const scanText = result.candidates[0].content.parts[0].text;
+                        pipeOutput.innerText = scanText;
+                        
+                        // Activate Voice Profile to narrate scanner findings
+                        speakWithGemini(scanText);
+                        
+                        // Alert the network of the external scan
+                        if (window.__AgenticPoll) {
+                            window.__AgenticPoll('Gemini_DataPipe_Scanner', 'External Link Deep Indexing');
+                        }
+                    } else {
+                        pipeOutput.innerText = "[ERROR] Connection to Google Connector interrupted.";
+                    }
+                } catch (error) {
+                    pipeOutput.innerText = "[ERROR] Connection to Google Connector interrupted.";
+                }
+            });
+        }
+
+        // Generate Theme Colors (Data-Blue to Void-Orange Sync)
+        function generateThemeColor(index, alpha = 1.0) {
+            // Animus V7 Protocol: Data-Blue (#00bfff) to Void-Orange (#ff6a00)
+            const pulse = (Math.sin(time * 6 + (index % 13)) + 1) / 2;
+            const r = Math.floor(0 + pulse * (255 - 0));
+            const g = Math.floor(191 + pulse * (106 - 191));
+            const b = Math.floor(255 + pulse * (0 - 255));
+            return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        }
+
+        function renderLinearPlot(m, b) {
+            if (!graphCtx) return;
+            const w = graphCanvas.width / dpr;
+            const h = graphCanvas.height / dpr;
+            graphCtx.clearRect(0, 0, w, h);
+
+            // Draw Axes
+            graphCtx.strokeStyle = 'rgba(0, 229, 255, 0.15)';
+            graphCtx.lineWidth = 1;
+            graphCtx.beginPath();
+            graphCtx.moveTo(0, h/2); graphCtx.lineTo(w, h/2);
+            graphCtx.moveTo(w/2, 0); graphCtx.lineTo(w, h/2);
+            graphCtx.stroke();
+
+            // Draw Linear Function
+            graphCtx.beginPath();
+            for (let px = 0; px <= w; px += 5) {
+                const x = (px - w/2) / 10;
+                const y = m * x + (b / 5);
+                const py = h/2 - (y * 10);
+                if (px === 0) graphCtx.moveTo(px, py);
+                else graphCtx.lineTo(px, py);
+            }
+            
+            // Dynamic thematic coloring
+            graphCtx.strokeStyle = generateThemeColor(0, 0.9);
+            graphCtx.lineWidth = 2;
+            graphCtx.stroke();
+
+            // Update DOM metrics safely
+            const eqEl = document.getElementById('graph-equation');
+            const intEl = document.getElementById('graph-integral');
+            const derEl = document.getElementById('graph-derivative');
+            if (eqEl) eqEl.innerText = `y = ${m.toFixed(2)}x + ${b.toFixed(2)}`;
+            if (intEl) intEl.innerText = (0.5 * m * 100 + b * 10).toFixed(2);
+            if (derEl) derEl.innerText = m.toFixed(2);
+        }
+
+        function renderAudioWaveform() {
+            if (!audioEngine.analyser) return;
+            audioEngine.analyser.getByteFrequencyData(audioEngine.dataArray);
+            
+            const w = audioCanvas.width / dpr;
+            const h = audioCanvas.height / dpr;
+            audioCtx.clearRect(0, 0, w, h);
+
+            // Old School Equalizer (32 Bands) Display Matrix
+            const numBands = 32;
+            const bandWidth = (w / numBands) - 2;
+            const step = Math.floor(audioEngine.dataArray.length / numBands);
+            
+            let x = 1;
+            for (let i = 0; i < numBands; i++) {
+                // Average frequencies in this localized band slice
+                let sum = 0;
+                for(let j = 0; j < step; j++) {
+                    sum += audioEngine.dataArray[i * step + j];
+                }
+                let avg = sum / step;
+                
+                const normalizedHeight = avg / 255;
+                const numBlocks = Math.floor(normalizedHeight * 16); // 16 discrete LED blocks vertically
+                const blockHeight = (h - 20) / 16;
+                
+                // Draw segmented LED blocks
+                for(let b = 0; b < numBlocks; b++) {
+                    let y = h - (b * blockHeight) - blockHeight - 2;
+                    
+                    // Retro heat mapping gradient colors
+                    if(b > 11) audioCtx.fillStyle = '#f43f5e'; // Rose/Red for peak threshold
+                    else if (b > 7) audioCtx.fillStyle = '#fbbf24'; // Amber for mid-high
+                    else audioCtx.fillStyle = '#22d3ee'; // Cyan for base resonance
+                    
+                    audioCtx.fillRect(x, y, bandWidth, blockHeight - 2);
+                }
+                x += bandWidth + 2;
+            }
+        }
+
+        function updateHarmonicProfiles() {
+            if (automationEnabled) {
+                modeProgress += 0.2;
+                if (modeProgress >= 100) {
+                    modeProgress = 0;
+                    currentModeIndex = (currentModeIndex + 1) % computationalModes.length;
+                    if (modeSelector) modeSelector.value = currentModeIndex;
+                }
+
+                const activeTarget = computationalModes[currentModeIndex];
+                lerpState.spinSpeed += (activeTarget.spinSpeed - lerpState.spinSpeed) * 0.05;
+                lerpState.linkDistance += (activeTarget.linkDistance - lerpState.linkDistance) * 0.05;
+                lerpState.expansion += (activeTarget.expansion - lerpState.expansion) * 0.05;
+                lerpState.pulseIntensity += (activeTarget.pulseIntensity - lerpState.pulseIntensity) * 0.05;
+
+                // Perfect Harmony continuous parameter injection
+                const dynamicM = Math.sin(time / PHI) * 1.5;
+                const dynamicB = Math.cos(time * PHI) * 30 + 50;
+                linearMInput.value = dynamicM.toFixed(2);
+                linearBInput.value = dynamicB.toFixed(2);
+
+                const dynamicNodes = Math.floor(72 + Math.sin(time) * 20);
+                nodeSlider.value = dynamicNodes;
+                nodeVal.innerText = dynamicNodes;
+
+                const dynamicGrav = 1.5 + Math.cos(time / PHI) * 1.0;
+                gravitySlider.value = dynamicGrav.toFixed(1);
+                gravityVal.innerText = `${dynamicGrav.toFixed(1)}x`;
+
+                expansionSlider.value = Math.floor(lerpState.expansion);
+                expansionVal.innerText = `${Math.floor(lerpState.expansion)}px`;
+            }
+        }
+
+        function animate() {
+            time += 0.02;
+            frameCount++;
+            const now = performance.now();
+            if (now - lastFpsUpdate >= 500) {
+                currentFps = (frameCount * 1000) / (now - lastFpsUpdate);
+                document.getElementById('fps-display').innerText = currentFps.toFixed(1);
+                frameCount = 0;
+                lastFpsUpdate = now;
+            }
+
+            updateHarmonicProfiles();
+
+            ctx.fillStyle = 'rgba(2, 2, 6, 0.25)';
+            ctx.fillRect(0, 0, width, height);
+
+            const centerX = width / 2;
+            const centerY = height / 2;
+            const totalTargetNodes = parseInt(nodeSlider.value);
+            const gravityFactor = parseFloat(gravitySlider.value);
+            const linearM = parseFloat(linearMInput.value) || 0.5;
+            const linearB = parseFloat(linearBInput.value) || 20;
+            
+            // Map the Distributed Monolith Mutation to the Visual Engine's Pulse
+            const activeMutation = window.__MonolithEngine ? window.__MonolithEngine.targetMutation * 25 : 0;
+
+            const generatedNodesArray = [];
+            
+            // Core Singularity Ring
+            for (let i = 0; i < totalTargetNodes; i++) {
+                const stepAngle = i * (Math.PI * 2 / totalTargetNodes) + (time * lerpState.spinSpeed * 0.2);
+                const normalizedAngleFraction = i / totalTargetNodes;
+                
+                // Incorporate Monolith Sync mutations into the physical waveform mapping
+                const complexWaveformRadius = lerpState.expansion + Math.sin(time * 1.5 + normalizedAngleFraction * Math.PI * 2 * waveFrequency) * (lerpState.pulseIntensity + activeMutation);
+                
+                let coordinateX = centerX + Math.cos(stepAngle) * complexWaveformRadius;
+                let coordinateY = centerY + Math.sin(stepAngle) * complexWaveformRadius;
+
+                if (pointer.active) {
+                    const distanceVectorX = pointer.x - coordinateX;
+                    const distanceVectorY = pointer.y - coordinateY;
+                    const trueDistance = Math.hypot(distanceVectorX, distanceVectorY);
+                    if (trueDistance < 200) {
+                        const gravitationalPullStrength = (1.0 - (trueDistance / 200)) * 50 * gravityFactor;
+                        coordinateX += (distanceVectorX / trueDistance) * gravitationalPullStrength;
+                        coordinateY += (distanceVectorY / trueDistance) * gravitationalPullStrength;
+                    }
+                }
+                generatedNodesArray.push({ x: coordinateX, y: coordinateY, idx: i });
+            }
+
+            // Core Synapses
+            let synapseCount = 0;
+            ctx.lineWidth = 0.9;
+            for (let i = 0; i < generatedNodesArray.length; i++) {
+                for (let j = i + 1; j < generatedNodesArray.length; j++) {
+                    const nodeA = generatedNodesArray[i];
+                    const nodeB = generatedNodesArray[j];
+                    const dist = Math.hypot(nodeB.x - nodeA.x, nodeB.y - nodeA.y);
+                    if (dist < lerpState.linkDistance) {
+                        synapseCount++;
+                        ctx.beginPath();
+                        ctx.moveTo(nodeA.x, nodeA.y);
+                        ctx.lineTo(nodeB.x, nodeB.y);
+                        ctx.strokeStyle = generateThemeColor(i, (1.0 - (dist / lerpState.linkDistance)) * 0.5);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // Nexus Orbs Loop
+            const computedOrbsArray = [];
+            for (let i = 0; i < nexusOrbs.length; i++) {
+                const orb = nexusOrbs[i];
+                const engineSpinDirection = Math.sign(lerpState.spinSpeed) || 1;
+                orb.angle += engineSpinDirection * orb.speed * (Math.abs(lerpState.spinSpeed) * 4 || 1);
+                
+                let relativeAngle = (orb.angle - (time * lerpState.spinSpeed * 0.2)) % (Math.PI * 2);
+                if (relativeAngle < 0) relativeAngle += Math.PI * 2;
+                
+                const angleFraction = relativeAngle / (Math.PI * 2);
+                // Also map Monolith mutations to the Nexus Orbs tethered expansion
+                const coreWaveformRadius = lerpState.expansion + Math.sin(time * 1.5 + angleFraction * Math.PI * 2 * waveFrequency) * (lerpState.pulseIntensity + activeMutation);
+                
+                let orbX = centerX + Math.cos(orb.angle) * coreWaveformRadius;
+                let orbY = centerY + Math.sin(orb.angle) * coreWaveformRadius;
+
+                computedOrbsArray.push({ x: orbX, y: orbY, radius: orb.radius, idx: i });
+            }
+
+            // Tether Nexus Orbs to Core Singularity Rings
+            for (let i = 0; i < computedOrbsArray.length; i++) {
+                const orb = computedOrbsArray[i];
+                ctx.beginPath();
+                ctx.arc(orb.x, orb.y, orb.radius * 1.2, 0, Math.PI * 2);
+                ctx.fillStyle = generateThemeColor(i * 3 + 60, 0.9);
+                ctx.fill();
+
+                if (generatedNodesArray.length > 0) {
+                    let nearestNode = null;
+                    let minimumDistance = Infinity;
+                    for (let n = 0; n < generatedNodesArray.length; n++) {
+                        const targetNode = generatedNodesArray[n];
+                        const distanceCheck = Math.hypot(targetNode.x - orb.x, targetNode.y - orb.y);
+                        if (distanceCheck < minimumDistance) {
+                            minimumDistance = distanceCheck;
+                            nearestNode = targetNode;
+                        }
+                    }
+                    if (nearestNode && minimumDistance < 140) {
+                        ctx.beginPath();
+                        ctx.moveTo(orb.x, orb.y);
+                        ctx.lineTo(nearestNode.x, nearestNode.y);
+                        ctx.strokeStyle = generateThemeColor(nearestNode.idx, 0.4);
+                        ctx.lineWidth = 0.8;
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // Draw Core Nodes
+            for (let i = 0; i < generatedNodesArray.length; i++) {
+                const n = generatedNodesArray[i];
+                ctx.beginPath();
+                ctx.arc(n.x, n.y, 3.5, 0, Math.PI * 2);
+                ctx.fillStyle = generateThemeColor(i, 0.9);
+                ctx.fill();
+            }
+
+            // Draw Shockwaves
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.radius += 8 + (sw.radius * 0.05);
+                sw.intensity -= 0.015;
+                if (sw.intensity <= 0) {
+                    shockwaves.splice(i, 1);
+                    continue;
+                }
+                ctx.beginPath();
+                ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(0, 229, 255, ${sw.intensity})`;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // Hover Flexbox Dynamic Updates & Phase Diagram
+            if (pointer.active) {
+                const qx = (pointer.x - centerX).toFixed(0);
+                const qy = (pointer.y - centerY).toFixed(0);
+                const pVal = (Math.hypot(pointer.x - centerX, pointer.y - centerY) * 0.05).toFixed(2);
+                const hVal = (0.5 * pVal * pVal + 0.1 * linearM * Math.abs(qx)).toFixed(2);
+
+                document.getElementById('hover-q').innerText = `X:${qx}, Y:${qy}`;
+                document.getElementById('hover-p').innerText = `|p|:${pVal}`;
+                document.getElementById('hover-h').innerText = `H:${hVal}`;
+                document.getElementById('hamiltonian-val').innerText = `H: ${hVal}`;
+
+                phaseTrajectory.push({ q: parseFloat(qx), p: parseFloat(pVal) });
+                if (phaseTrajectory.length > 60) phaseTrajectory.shift();
+            }
+
+            const pW = phaseCanvas.width / dpr;
+            const pH = phaseCanvas.height / dpr;
+            phaseCtx.clearRect(0, 0, pW, pH);
+            if (phaseTrajectory.length > 1) {
+                phaseCtx.beginPath();
+                for (let i = 0; i < phaseTrajectory.length; i++) {
+                    const px = (phaseTrajectory[i].q / 300) * (pW / 2) + pW / 2;
+                    const py = pH / 2 - (phaseTrajectory[i].p / 10) * (pH / 2);
+                    if (i === 0) phaseCtx.moveTo(px, py);
+                    else phaseCtx.lineTo(px, py);
+                }
+                phaseCtx.strokeStyle = '#ff0080';
+                phaseCtx.lineWidth = 1.5;
+                phaseCtx.stroke();
+            }
+
+            // Update External UI & Telemetry Logs
+            renderLinearPlot(linearM, linearB);
+            renderAudioWaveform();
+
+            document.getElementById('stat-nodes').innerText = generatedNodesArray.length;
+            document.getElementById('stat-links').innerText = synapseCount;
+            document.getElementById('stat-entropy').innerText = Math.abs(Math.sin(time * PHI)).toFixed(4);
+
+            if (frameCount % 15 === 0) {
+                const telemetry = {
+                    harmonyRatio: PHI.toFixed(4),
+                    timestamp: performance.now().toFixed(0),
+                    activeProfile: computationalModes[currentModeIndex].name,
+                    neuralBusIntegration: {
+                        networkState: busTelemetry.net,
+                        memoryAllocated: busTelemetry.memory.used ? (busTelemetry.memory.used / 1048576).toFixed(2) + ' MB' : 'V8 API Restricted',
+                        monolithMutationSync: window.__MonolithEngine.targetMutation.toFixed(4),
+                        rawTelemetryFps: busTelemetry.rawFps
+                    },
+                    topology: {
+                        nodes: generatedNodesArray.length,
+                        synapses: synapseCount,
+                        entropy: parseFloat(Math.abs(Math.sin(time * PHI)).toFixed(4))
+                    },
+                    linearModifiers: { m: linearM.toFixed(2), b: linearB.toFixed(2) }
+                };
+                document.getElementById('json-broadcaster').innerText = JSON.stringify(telemetry, null, 2);
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // Ignition
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>

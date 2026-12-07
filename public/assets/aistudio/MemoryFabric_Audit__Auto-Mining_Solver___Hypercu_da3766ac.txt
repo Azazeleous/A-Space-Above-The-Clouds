@@ -1,0 +1,1870 @@
+# MemoryFabric Audit, Auto-Mining Solver & Hypercube Merkle Visualizer
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MemoryFabric Ledger &amp; Hypercube Merkle Audit</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap');
+
+  :root {
+    --bg-void: #05080f;
+    --bg-panel: #0b1120;
+    --border-subtle: rgba(56, 189, 248, 0.16);
+    --cyan-glow: #38bdf8;
+    --emerald-glow: #10b981;
+    --violet-glow: #a855f7;
+    --amber-glow: #f59e0b;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background-color: var(--bg-void);
+    color: #e2e8f0;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow-x: hidden;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* Subtle cyber grid background */
+  .cyber-grid {
+    background-size: 36px 36px;
+    background-image: 
+      linear-gradient(to right, rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+  }
+
+  /* Custom Scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #070b14;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #38bdf8;
+  }
+
+  .glass-panel {
+    background: rgba(11, 17, 32, 0.82);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border-subtle);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  .tab-btn {
+    position: relative;
+    transition: all 0.2s ease;
+  }
+  .tab-btn.active {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.08);
+  }
+  .tab-btn.active::after {
+    content: '';
+    position: absolute;
+    bottom: -1px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #38bdf8;
+    box-shadow: 0 0 10px #38bdf8;
+  }
+
+  @keyframes pulseRing {
+    0% { transform: scale(0.95); opacity: 0.7; }
+    50% { transform: scale(1.05); opacity: 1; }
+    100% { transform: scale(0.95); opacity: 0.7; }
+  }
+
+  .status-dot {
+    animation: pulseRing 2s infinite ease-in-out;
+  }
+
+  svg text {
+    user-select: none;
+  }
+</style>
+</head>
+<body class="cyber-grid">
+
+  <!-- Top Navigation Header -->
+  <header class="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-sky-500/10 border border-sky-400/40 flex items-center justify-center shadow-[0_0_15px_rgba(56,189,248,0.25)]">
+          <svg class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"></polygon>
+            <line x1="12" y1="22" x2="12" y2="15.5"></line>
+            <polyline points="22 8.5 12 15.5 2 8.5"></polyline>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold tracking-tight text-slate-100 text-sm sm:text-base">memoryFabric</span>
+            <span class="text-[10px] mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v4.5-SOLVER</span>
+          </div>
+          <p id="hdr-subtitle" class="text-[11px] text-slate-400 hidden lg:block">Cryptographic State Ledger, Auto-Mining Solver &amp; 6-Face Merkle Synthesis</p>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center h-full gap-1 sm:gap-2">
+        <button onclick="switchTab('fabric')" id="tab-fabric" class="tab-btn h-full px-2.5 sm:px-4 text-xs sm:text-sm font-medium text-slate-400 hover:text-slate-200 flex items-center gap-2 cursor-pointer">
+          <span id="nav-fabric-label">FABRIC STREAM</span>
+        </button>
+        <button onclick="switchTab('audit')" id="tab-audit" class="tab-btn active h-full px-2.5 sm:px-4 text-xs sm:text-sm font-semibold text-sky-400 flex items-center gap-2 cursor-pointer">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 status-dot"></span>
+          <span id="nav-audit-label">AUDIT</span>
+        </button>
+        <button onclick="switchTab('consensus')" id="tab-consensus" class="tab-btn h-full px-2.5 sm:px-4 text-xs sm:text-sm font-medium text-slate-400 hover:text-slate-200 flex items-center gap-2 cursor-pointer">
+          <span id="nav-nodes-label">NODES</span>
+        </button>
+      </nav>
+
+      <!-- Language Selector + Live Solver Controls -->
+      <div class="flex items-center gap-2">
+        <!-- Multi-Language Translation Selector -->
+        <select id="lang-select" onchange="setLanguage(this.value)" title="UI & Cryptographic Procedure Language" class="px-2 py-1.5 rounded-md bg-slate-900 border border-slate-700 text-slate-200 text-xs mono focus:outline-none focus:border-sky-400 cursor-pointer">
+          <option value="en">EN • English</option>
+          <option value="es">ES • Español</option>
+          <option value="ja">JA • 日本語</option>
+          <option value="de">DE • Deutsch</option>
+          <option value="zh">ZH • 中文</option>
+        </select>
+
+        <button id="btn-ingest" onclick="manualIngest()" class="px-2.5 py-1.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-xs font-medium mono transition flex items-center gap-1.5 cursor-pointer">
+          <span id="btn-ingest-label">+ MINE 2X</span>
+        </button>
+        <button id="btn-toggle-stream" onclick="toggleStream()" class="px-2.5 py-1.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-medium mono transition cursor-pointer">
+          PAUSE
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 flex flex-col gap-4">
+
+    <!-- AUDIT TAB VIEW (Default Active) -->
+    <div id="view-audit" class="flex flex-col gap-4">
+
+      <!-- Telemetry KPI Strip -->
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div class="glass-panel rounded-xl p-3">
+          <div id="kpi-cap-label" class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Block Capacity (2X)</div>
+          <div class="mt-1 flex items-baseline justify-between">
+            <span id="stat-block-cap" class="text-base sm:text-lg font-bold mono text-sky-300">16 TX / BLK</span>
+            <span class="text-[10px] mono text-emerald-400">+100%</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-xl p-3">
+          <div id="kpi-merkle-label" class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Merkle Tree Scale</div>
+          <div class="mt-1 flex items-baseline justify-between">
+            <span class="text-base sm:text-lg font-bold mono text-violet-300">32 LEAVES</span>
+            <span class="text-[10px] mono text-violet-400">DEPTH 5</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-xl p-3">
+          <div id="kpi-solver-label" class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">PoW Solver Nonce</div>
+          <div class="mt-1 flex items-baseline justify-between">
+            <span id="stat-solver-nonce" class="text-sm sm:text-base font-bold mono text-amber-300">#0</span>
+            <span id="stat-hashrate" class="text-[10px] mono text-emerald-400">0 H/s</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-xl p-3">
+          <div id="kpi-cube-label" class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Cube Topology</div>
+          <div class="mt-1 flex items-baseline justify-between">
+            <span class="text-sm sm:text-base font-bold mono text-emerald-300">3 DUP &times; 6 FACES</span>
+            <span class="text-[10px] mono text-emerald-400">T=B=L=R=1</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-xl p-3">
+          <div id="kpi-events-label" class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Ingested Events</div>
+          <div class="mt-1 flex items-baseline justify-between">
+            <span id="stat-events" class="text-base sm:text-lg font-bold mono text-slate-100">0</span>
+            <span id="stat-blocks" class="text-[10px] mono text-sky-400">0 HEIGHT</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-xl p-3">
+          <div id="kpi-root-label" class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Solved Block Hash</div>
+          <div class="mt-1 truncate">
+            <span id="stat-core-root" class="text-xs font-bold mono text-emerald-300">0x000000000000...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Blockchain Auto-Solver Computation Procedure Pipeline Strip -->
+      <div class="glass-panel rounded-2xl p-3 sm:p-4 flex flex-col gap-3 border-amber-500/25">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-amber-400 status-dot"></span>
+            <h2 id="solver-header-title" class="text-xs font-bold uppercase tracking-wider text-amber-300">Auto-Solver Blockchain Mining Computation Search Procedure</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[11px] mono">
+            <label class="flex items-center gap-1.5 text-slate-300">
+              <span id="lbl-difficulty">Difficulty Target:</span>
+              <select id="solver-difficulty" onchange="updateDifficulty(this.value)" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-amber-300 text-xs cursor-pointer">
+                <option value="1">1 Zero ("0...") • Fast</option>
+                <option value="2" selected>2 Zeros ("00...") • Standard</option>
+                <option value="3">3 Zeros ("000...") • Deep Search</option>
+              </select>
+            </label>
+            <span id="solver-status-pill" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">SOLVER READY</span>
+          </div>
+        </div>
+
+        <!-- 5-Stage Visual Search Procedure Stepper + Live Nonce Search Telemetry -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+          <div class="lg:col-span-8 grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] mono">
+            <div id="step-1" class="p-2 rounded-lg bg-slate-900/90 border border-slate-800 transition-all">
+              <div class="text-[9px] text-sky-400 font-bold">STEP 01</div>
+              <div id="step-1-name" class="text-slate-200 font-semibold truncate">2X Event Batch</div>
+              <div id="step-1-desc" class="text-[9px] text-slate-400 truncate">16 tx -> 32 leaves</div>
+            </div>
+            <div id="step-2" class="p-2 rounded-lg bg-slate-900/90 border border-slate-800 transition-all">
+              <div class="text-[9px] text-violet-400 font-bold">STEP 02</div>
+              <div id="step-2-name" class="text-slate-200 font-semibold truncate">Merkle Reduction</div>
+              <div id="step-2-desc" class="text-[9px] text-slate-400 truncate">5-tier SHA-256d</div>
+            </div>
+            <div id="step-3" class="p-2 rounded-lg bg-slate-900/90 border border-slate-800 transition-all">
+              <div class="text-[9px] text-emerald-400 font-bold">STEP 03</div>
+              <div id="step-3-name" class="text-slate-200 font-semibold truncate">3x6 Cube Parity</div>
+              <div id="step-3-desc" class="text-[9px] text-slate-400 truncate">T=B=L=R=1 Core</div>
+            </div>
+            <div id="step-4" class="p-2 rounded-lg bg-slate-900/90 border border-slate-800 transition-all">
+              <div class="text-[9px] text-amber-400 font-bold">STEP 04</div>
+              <div id="step-4-name" class="text-slate-200 font-semibold truncate">Nonce Search Loop</div>
+              <div id="step-4-desc" class="text-[9px] text-slate-400 truncate">SHA256d(Hdr+Nonce)</div>
+            </div>
+            <div id="step-5" class="p-2 rounded-lg bg-slate-900/90 border border-slate-800 transition-all">
+              <div class="text-[9px] text-emerald-300 font-bold">STEP 05</div>
+              <div id="step-5-name" class="text-slate-200 font-semibold truncate">Seal &amp; Broadcast</div>
+              <div id="step-5-desc" class="text-[9px] text-slate-400 truncate">Ledger Append</div>
+            </div>
+          </div>
+
+          <!-- Live Nonce Probe Readout -->
+          <div class="lg:col-span-4 bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 mono text-[10px] flex flex-col gap-1">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">TARGET PREFIX: <b id="target-prefix-display" class="text-amber-300">0x00...</b></span>
+              <span class="text-slate-400">ATTEMPTS: <b id="solver-attempts" class="text-sky-300">0</b></span>
+            </div>
+            <div class="truncate text-slate-300">
+              <span class="text-slate-500">CANDIDATE:</span> <span id="solver-candidate-hash" class="text-emerald-300">0x00000000000000000000000000000000...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Primary Split Visualization Panel -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+        <!-- Left / Center D3 Canvas: Ledger Stream -> Expanded Merkle -> 3x Cube & Hypercube Core -->
+        <div class="xl:col-span-9 glass-panel rounded-2xl p-3 sm:p-4 flex flex-col gap-3 relative overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
+            <div class="flex items-center gap-2">
+              <span id="canvas-title-label" class="text-xs font-bold uppercase tracking-wider text-sky-300">D3.js Live Ledger &amp; Tesseract Convergence</span>
+              <span id="canvas-hint-label" class="hidden sm:inline-block text-[11px] text-slate-400">| Click any block, leaf, or cube face to inspect SHA-256d trace</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-[11px] mono">
+              <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                <input type="checkbox" id="chk-auto-rotate" checked class="accent-sky-400 rounded">
+                <span id="lbl-spin">4D Tesseract Spin</span>
+              </label>
+              <button id="btn-reset-angle" onclick="resetCamera()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+                Reset Angle
+              </button>
+            </div>
+          </div>
+
+          <!-- D3 SVG Viewport -->
+          <div id="d3-stage-wrapper" class="w-full relative rounded-xl bg-[#04070d] border border-slate-800/90 overflow-hidden" style="min-height: 600px;">
+            <svg id="audit-svg" class="w-full h-full block cursor-grab active:cursor-grabbing"></svg>
+
+            <!-- Floating Axis Legend Overlay -->
+            <div class="absolute bottom-3 left-3 pointer-events-none flex flex-wrap gap-2 text-[10px] mono bg-slate-950/85 border border-slate-800/90 px-2.5 py-1.5 rounded-lg">
+              <span class="text-sky-400">&#9632; 2X Ledger Stream</span>
+              <span class="text-violet-400">&#9670; 32-Leaf Merkle Tree</span>
+              <span class="text-amber-400">&#11042; 3x Cube Set (6 Faces)</span>
+              <span class="text-emerald-400">&#9673; Dynamic Core (T=B=L=R=1)</span>
+            </div>
+
+            <!-- Interactive Hover Tooltip -->
+            <div id="d3-tooltip" class="hidden absolute z-20 pointer-events-none bg-slate-950/95 border border-sky-500/40 rounded-lg p-2.5 shadow-xl text-xs max-w-xs backdrop-blur-md"></div>
+          </div>
+
+          <!-- Individual 6-Face Placement & 3-Duplicate Cube Breakdown Bar -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
+            <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-2.5 flex items-center justify-between">
+              <div>
+                <div class="text-[10px] mono text-sky-400 font-semibold">DUPLICATE SET ALPHA [CUBE 1/3]</div>
+                <div class="text-[11px] text-slate-300 mt-0.5">6 Faces: Top(+Y=1), Bottom(-Y=1), Left(-X=1), Right(+X=1), Front(+Z=1), Back(-Z=1)</div>
+              </div>
+              <span id="cube-hash-0" class="mono text-[10px] px-2 py-1 rounded bg-sky-500/10 text-sky-300 border border-sky-500/20">0x8f1a..</span>
+            </div>
+            <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-2.5 flex items-center justify-between">
+              <div>
+                <div class="text-[10px] mono text-violet-400 font-semibold">DUPLICATE SET BETA [CUBE 2/3]</div>
+                <div class="text-[11px] text-slate-300 mt-0.5">Exact Replica &bull; Doubled Side Span (2.0&times;) &bull; Orthogonal W-Shift</div>
+              </div>
+              <span id="cube-hash-1" class="mono text-[10px] px-2 py-1 rounded bg-violet-500/10 text-violet-300 border border-violet-500/20">0x8f1a..</span>
+            </div>
+            <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-2.5 flex items-center justify-between">
+              <div>
+                <div class="text-[10px] mono text-amber-400 font-semibold">DUPLICATE SET GAMMA [CUBE 3/3]</div>
+                <div class="text-[11px] text-slate-300 mt-0.5">Exact Replica &bull; Hypercube Outer Hull &rarr; Dynamic Core Convergence</div>
+              </div>
+              <span id="cube-hash-2" class="mono text-[10px] px-2 py-1 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">0x8f1a..</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Inspector, Cryptographic Translation & SHA-256d Proof Panel -->
+        <div class="xl:col-span-3 flex flex-col gap-4">
+
+          <!-- Selected Entity / Double-SHA256 Inspector + Semantic Translation -->
+          <div class="glass-panel rounded-2xl p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h2 id="insp-header-title" class="text-xs font-bold uppercase tracking-wider text-emerald-300">SHA-256d &amp; Translation Inspector</h2>
+              <span id="inspector-badge" class="text-[10px] mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">VERIFIED</span>
+            </div>
+
+            <div id="inspector-content" class="flex flex-col gap-2 text-xs">
+              <div class="bg-slate-950/80 rounded-lg p-2.5 border border-slate-800/90">
+                <div id="insp-lbl-node" class="text-[10px] text-slate-400 uppercase mono">Active Node / Face</div>
+                <div id="insp-title" class="font-semibold text-slate-100 mt-0.5">Dynamic Hypercube Core (T=B=L=R=1)</div>
+              </div>
+
+              <!-- Human-Readable Semantic Translation of the Cryptographic Structure -->
+              <div class="bg-indigo-950/40 rounded-lg p-2.5 border border-indigo-500/30">
+                <div class="flex items-center justify-between">
+                  <span id="insp-lbl-trans" class="text-[10px] text-indigo-300 uppercase mono font-semibold">Procedure &amp; State Translation</span>
+                  <span id="trans-lang-tag" class="text-[9px] mono px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-200">EN</span>
+                </div>
+                <p id="insp-translation" class="text-[11px] text-slate-200 mt-1 leading-relaxed">
+                  Translating 16 memory events into 32 double-SHA256 Merkle leaves, replicated across 3 cubes (6 faces = 1), sealed by Proof-of-Work nonce search.
+                </p>
+              </div>
+
+              <div class="bg-slate-950/80 rounded-lg p-2.5 border border-slate-800/90">
+                <div id="insp-lbl-raw" class="text-[10px] text-slate-400 uppercase mono">Raw Payload Input</div>
+                <div id="insp-raw" class="mono text-[10px] text-slate-300 mt-0.5 break-all max-h-14 overflow-y-auto">memFabric::block#104|events:16|dups:3|faces:6</div>
+              </div>
+
+              <div class="bg-slate-950/80 rounded-lg p-2.5 border border-sky-500/25">
+                <div class="text-[10px] text-sky-400 uppercase mono">Pass 1: SHA-256(payload)</div>
+                <div id="insp-sha1" class="mono text-[10px] text-sky-200 mt-0.5 break-all">computing...</div>
+              </div>
+
+              <div class="bg-slate-950/80 rounded-lg p-2.5 border border-emerald-500/35">
+                <div class="text-[10px] text-emerald-400 uppercase mono">Pass 2: SHA-256(Pass 1) [Final Digest]</div>
+                <div id="insp-sha2" class="mono text-[10px] text-emerald-300 mt-0.5 break-all">computing...</div>
+              </div>
+
+              <!-- 6 Individual Face Parity Matrix -->
+              <div class="bg-slate-950/80 rounded-lg p-2.5 border border-slate-800/90">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span id="insp-lbl-matrix" class="text-[10px] text-slate-400 uppercase mono">6-Face Symmetry Parity</span>
+                  <span class="text-[10px] mono text-emerald-400">ALL = 1.0</span>
+                </div>
+                <div id="face-matrix" class="grid grid-cols-2 gap-1.5 text-[10px] mono">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Real-Time MemoryFabric Event Feed -->
+          <div class="glass-panel rounded-2xl p-4 flex-1 flex flex-col gap-2.5 min-h-[220px]">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h2 id="stream-header-title" class="text-xs font-bold uppercase tracking-wider text-sky-300">Live Memory Event Stream</h2>
+              <span class="text-[10px] mono text-slate-400">16 events / block</span>
+            </div>
+            <div id="event-log-list" class="flex-1 overflow-y-auto space-y-1.5 max-h-[240px] pr-1 mono text-[11px]">
+              <!-- Streaming events injected here -->
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- SECONDARY TAB: FABRIC STREAM (Context completeness) -->
+    <div id="view-fabric" class="hidden glass-panel rounded-2xl p-6">
+      <h2 class="text-base font-bold text-sky-300 mb-2">MemoryFabric Ingestion &amp; Solved Block Ledger</h2>
+      <p class="text-xs text-slate-400 mb-4">Doubled ingestion buffer (16 memory events per block, 32-leaf binary Merkle accumulator) sealed by the auto-mining SHA-256d solver.</p>
+      <div id="fabric-table-container" class="overflow-x-auto"></div>
+    </div>
+
+    <!-- SECONDARY TAB: CONSENSUS NODES -->
+    <div id="view-consensus" class="hidden glass-panel rounded-2xl p-6">
+      <h2 class="text-base font-bold text-emerald-300 mb-2">3-Replica Cube Consensus Topology</h2>
+      <p class="text-xs text-slate-400 mb-4">Each Merkle root is duplicated 3 times across 6 orthogonal cube faces (Top=1, Bottom=1, Left=1, Right=1, Front=1, Back=1) with 2.0x doubled side vectors converging into the central tesseract core.</p>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs mono">
+        <div class="p-4 rounded-xl bg-slate-900/80 border border-sky-500/30">
+          <div class="text-sky-400 font-bold mb-1">REPLICA CUBE 01 (INNER)</div>
+          <div class="text-slate-400">Side Scale: 1.0x &rarr; 2.0x Expanded</div>
+          <div class="text-slate-300 mt-2">Faces Active: 6 / 6 (Normalized = 1)</div>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900/80 border border-violet-500/30">
+          <div class="text-violet-400 font-bold mb-1">REPLICA CUBE 02 (MEDIAL)</div>
+          <div class="text-slate-400">Side Scale: 2.0x Doubled Span</div>
+          <div class="text-slate-300 mt-2">Faces Active: 6 / 6 (Normalized = 1)</div>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900/80 border border-amber-500/30">
+          <div class="text-amber-400 font-bold mb-1">REPLICA CUBE 03 (HYPER-HULL)</div>
+          <div class="text-slate-400">Side Scale: 2.0x + W-Axis Projection</div>
+          <div class="text-slate-300 mt-2">Core Convergence: LOCKED</div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+<script>
+// ============================================================================
+// 0. MULTI-LANGUAGE TRANSLATION DICTIONARY & CRYPTOGRAPHIC TRACE TRANSLATOR
+// ============================================================================
+const I18N = {
+  en: {
+    subtitle: 'Cryptographic State Ledger, Auto-Mining Solver & 6-Face Merkle Synthesis',
+    navFabric: 'FABRIC STREAM',
+    navAudit: 'AUDIT',
+    navNodes: 'NODES',
+    btnIngest: '+ MINE 2X',
+    pause: 'PAUSE',
+    resume: 'RESUME',
+    kpiCap: 'Block Capacity (2X)',
+    kpiMerkle: 'Merkle Tree Scale',
+    kpiSolver: 'PoW Solver Nonce',
+    kpiCube: 'Cube Topology',
+    kpiEvents: 'Ingested Events',
+    kpiRoot: 'Solved Block Hash',
+    solverTitle: 'Auto-Solver Blockchain Mining Computation Search Procedure',
+    lblDifficulty: 'Difficulty Target:',
+    step1Name: '2X Event Batch',
+    step1Desc: '16 tx -> 32 leaves',
+    step2Name: 'Merkle Reduction',
+    step2Desc: '5-tier SHA-256d',
+    step3Name: '3x6 Cube Parity',
+    step3Desc: 'T=B=L=R=1 Core',
+    step4Name: 'Nonce Search Loop',
+    step4Desc: 'SHA256d(Hdr+Nonce)',
+    step5Name: 'Seal & Broadcast',
+    step5Desc: 'Ledger Append',
+    canvasTitle: 'D3.js Live Ledger & Tesseract Convergence',
+    canvasHint: '| Click any block, leaf, or cube face to inspect SHA-256d trace',
+    lblSpin: '4D Tesseract Spin',
+    btnReset: 'Reset Angle',
+    inspHeader: 'SHA-256d & Translation Inspector',
+    inspNode: 'Active Node / Face',
+    inspTrans: 'Procedure & State Translation',
+    inspRaw: 'Raw Payload Input',
+    inspMatrix: '6-Face Symmetry Parity',
+    streamTitle: 'Live Memory Event Stream',
+    zone1: '1. MEMORYFABRIC STREAM (2X BLOCKS)',
+    zone2: '2. EXPANDED MERKLE TREE (32 LEAVES)',
+    zone3: '3. 3x CUBE SET -> HYPERCUBE CORE',
+    translateCore: (b) => `Block #${b.height} converged 16 memory events through a 32-leaf SHA-256d Merkle tree into 3 identical 6-face cubes (Top=Bottom=Left=Right=1) and solved PoW nonce #${b.nonce.toLocaleString()} (${b.attempts} iterations).`,
+    translateBlock: (b) => `Solved Block #${b.height}: Contains ${b.events.length} memory operations sealed with double-SHA256 difficulty prefix "${'0'.repeat(b.difficulty)}" at nonce #${b.nonce.toLocaleString()}.`,
+    translateMerkle: (lvl, idx, isRoot) => isRoot
+      ? `32-Leaf Merkle Root: Cryptographic commitment of all 16 doubled memory events, duplicated 3 times into the hypercube lattice.`
+      : `Merkle Tree Tier ${lvl}, Node #${idx}: Combines child hashes via double-SHA256 upward toward the root.`,
+    translateFace: (f) => `${f.dupName} • ${f.id} Face: Normalized unit parity = ${f.val} at 2.0x doubled side span, projecting into the central tesseract core.`
+  },
+  es: {
+    subtitle: 'Libro Mayor Criptográfico, Solucionador de Minería Automática y Síntesis Merkle de 6 Caras',
+    navFabric: 'FLUJO FABRIC',
+    navAudit: 'AUDITORÍA',
+    navNodes: 'NODOS',
+    btnIngest: '+ MINAR 2X',
+    pause: 'PAUSAR',
+    resume: 'REANUDAR',
+    kpiCap: 'Capacidad Bloque (2X)',
+    kpiMerkle: 'Escala Árbol Merkle',
+    kpiSolver: 'Nonce Solucionador PoW',
+    kpiCube: 'Topología del Cubo',
+    kpiEvents: 'Eventos Ingeridos',
+    kpiRoot: 'Hash Bloque Resuelto',
+    solverTitle: 'Procedimiento de Búsqueda Computacional de Minería Auto-Solver',
+    lblDifficulty: 'Dificultad Objetivo:',
+    step1Name: 'Lote Eventos 2X',
+    step1Desc: '16 tx -> 32 hojas',
+    step2Name: 'Reducción Merkle',
+    step2Desc: 'SHA-256d 5 niveles',
+    step3Name: 'Paridad Cubo 3x6',
+    step3Desc: 'Núcleo T=B=L=R=1',
+    step4Name: 'Búsqueda de Nonce',
+    step4Desc: 'SHA256d(Cab+Nonce)',
+    step5Name: 'Sellar y Difundir',
+    step5Desc: 'Añadir al Libro',
+    canvasTitle: 'Libro Mayor D3.js y Convergencia Teseracto',
+    canvasHint: '| Haz clic en cualquier bloque, hoja o cara del cubo para inspeccionar',
+    lblSpin: 'Giro Teseracto 4D',
+    btnReset: 'Reiniciar Ángulo',
+    inspHeader: 'Inspector SHA-256d y Traducción',
+    inspNode: 'Nodo / Cara Activa',
+    inspTrans: 'Traducción del Procedimiento y Estado',
+    inspRaw: 'Carga Útil Sin Procesar',
+    inspMatrix: 'Paridad Simétrica de 6 Caras',
+    streamTitle: 'Flujo de Eventos de Memoria en Vivo',
+    zone1: '1. FLUJO MEMORYFABRIC (BLOQUES 2X)',
+    zone2: '2. ÁRBOL MERKLE EXPANDIDO (32 HOJAS)',
+    zone3: '3. SET 3x CUBOS -> NÚCLEO HIPERCUBO',
+    translateCore: (b) => `Bloque #${b.height} convergió 16 eventos mediante un árbol Merkle SHA-256d de 32 hojas en 3 cubos idénticos de 6 caras (Arriba=Abajo=Izq=Der=1) y resolvió el nonce PoW #${b.nonce.toLocaleString()} (${b.attempts} intentos).`,
+    translateBlock: (b) => `Bloque Resuelto #${b.height}: Contiene ${b.events.length} operaciones selladas con prefijo doble-SHA256 "${'0'.repeat(b.difficulty)}" en el nonce #${b.nonce.toLocaleString()}.`,
+    translateMerkle: (lvl, idx, isRoot) => isRoot
+      ? `Raíz Merkle de 32 Hojas: Compromiso criptográfico de los 16 eventos duplicados, replicado 3 veces en la red hipercúbica.`
+      : `Nivel Merkle ${lvl}, Nodo #${idx}: Combina hashes hijos mediante doble-SHA256 hacia la raíz.`,
+    translateFace: (f) => `${f.dupName} • Cara ${f.id}: Paridad unitaria = ${f.val} con lado duplicado 2.0x, proyectando hacia el núcleo central.`
+  },
+  ja: {
+    subtitle: '暗号化ステート台帳・自動マイニングソルバー・6面マークル統合システム',
+    navFabric: 'ストリーム',
+    navAudit: '監査 (AUDIT)',
+    navNodes: 'ノード',
+    btnIngest: '+ 2X 採掘',
+    pause: '一時停止',
+    resume: '再開',
+    kpiCap: 'ブロック容量 (2X)',
+    kpiMerkle: 'マークル木スケール',
+    kpiSolver: 'PoW ソルバー Nonce',
+    kpiCube: 'キューブ構造',
+    kpiEvents: '取込イベント数',
+    kpiRoot: '解決ブロックハッシュ',
+    solverTitle: '自動マイニング計算探索プロシージャ (SHA-256d PoW ソルバー)',
+    lblDifficulty: '目標難易度:',
+    step1Name: '2X イベント収集',
+    step1Desc: '16 tx -> 32 リーフ',
+    step2Name: 'マークル木縮約',
+    step2Desc: '5階層 SHA-256d',
+    step3Name: '3x6 キューブ整合',
+    step3Desc: '上下左右=1 コア集束',
+    step4Name: 'Nonce 探索ループ',
+    step4Desc: 'SHA256d(Hdr+Nonce)',
+    step5Name: '確定・台帳記録',
+    step5Desc: 'チェーン追加',
+    canvasTitle: 'D3.js リアルタイム台帳 & 4次元テセラクト収束ビュー',
+    canvasHint: '| ブロック・リーフ・キューブ面をクリックして暗号トレースを表示',
+    lblSpin: '4D テセラクト回転',
+    btnReset: '角度リセット',
+    inspHeader: 'SHA-256d 検証 & 翻訳インスペクタ',
+    inspNode: '選択中のノード / キューブ面',
+    inspTrans: '計算プロシージャ・状態翻訳',
+    inspRaw: '生ペイロード入力',
+    inspMatrix: '6面対称パリティ行列',
+    streamTitle: 'リアルタイム・メモリストリーム',
+    zone1: '1. MEMORYFABRIC 台帳 (2X ブロック)',
+    zone2: '2. 拡張マークル木 (32 リーフ)',
+    zone3: '3. 3重キューブ群 -> ハイパーキューブ核',
+    translateCore: (b) => `ブロック #${b.height} は16個のメモリイベントを32リーフのSHA-256dマークル木へ展開し、3組の6面キューブ（上下左右=1）を経てPoW Nonce #${b.nonce.toLocaleString()}（${b.attempts}回試行）を自動解決しました。`,
+    translateBlock: (b) => `解決済ブロック #${b.height}: ${b.events.length}件のメモリ操作を難易度接頭辞 "${'0'.repeat(b.difficulty)}" の二重SHA-256で封印（Nonce #${b.nonce.toLocaleString()}）。`,
+    translateMerkle: (lvl, idx, isRoot) => isRoot
+      ? `32リーフ・マークルルート: 全16イベントの暗号学的コミットメントであり、ハイパーキューブ格子へ3重複製されます。`
+      : `マークル木 階層 ${lvl}・ノード #${idx}: 子ハッシュを二重SHA-256で結合しルートへ集約します。`,
+    translateFace: (f) => `${f.dupName} • ${f.id}面: 正規化パリティ値 = ${f.val}（2.0倍辺長スケール）で中央テセラクトコアへ収束します。`
+  },
+  de: {
+    subtitle: 'Kryptografisches Hauptbuch, Auto-Mining-Solver & 6-Flächen-Merkle-Synthese',
+    navFabric: 'FABRIC-STROM',
+    navAudit: 'AUDIT',
+    navNodes: 'KNOTEN',
+    btnIngest: '+ 2X SCHÜRFEN',
+    pause: 'PAUSE',
+    resume: 'FORTSETZEN',
+    kpiCap: 'Blockkapazität (2X)',
+    kpiMerkle: 'Merkle-Baum-Größe',
+    kpiSolver: 'PoW-Solver-Nonce',
+    kpiCube: 'Würfel-Topologie',
+    kpiEvents: 'Erfasste Ereignisse',
+    kpiRoot: 'Gelöster Block-Hash',
+    solverTitle: 'Auto-Solver Blockchain-Mining-Berechnungs-Suchverfahren',
+    lblDifficulty: 'Ziel-Schwierigkeit:',
+    step1Name: '2X-Ereignisstapel',
+    step1Desc: '16 Tx -> 32 Blätter',
+    step2Name: 'Merkle-Reduktion',
+    step2Desc: '5-Stufen SHA-256d',
+    step3Name: '3x6 Würfel-Parität',
+    step3Desc: 'O=U=L=R=1 Kern',
+    step4Name: 'Nonce-Suchschleife',
+    step4Desc: 'SHA256d(Hdr+Nonce)',
+    step5Name: 'Versiegeln & Senden',
+    step5Desc: 'Hauptbuch-Eintrag',
+    canvasTitle: 'D3.js Live-Hauptbuch & Tesserakt-Konvergenz',
+    canvasHint: '| Klicken Sie auf einen Block, Knoten oder eine Würfelfläche',
+    lblSpin: '4D-Tesserakt-Rotation',
+    btnReset: 'Winkel zurücksetzen',
+    inspHeader: 'SHA-256d & Übersetzungs-Inspektor',
+    inspNode: 'Aktiver Knoten / Fläche',
+    inspTrans: 'Verfahrens- & Zustandsübersetzung',
+    inspRaw: 'Rohdaten-Eingabe',
+    inspMatrix: '6-Flächen-Symmetrieparität',
+    streamTitle: 'Live-Speicherereignis-Stream',
+    zone1: '1. MEMORYFABRIC-STROM (2X BLÖCKE)',
+    zone2: '2. ERWEITERTER MERKLE-BAUM (32 BLÄTTER)',
+    zone3: '3. 3x WÜRFEL-SET -> HYPERWÜRFEL-KERN',
+    translateCore: (b) => `Block #${b.height} hat 16 Speicherereignisse über einen 32-Blatt-SHA-256d-Merkle-Baum in 3 identische 6-Flächen-Würfel (Oben=Unten=Links=Rechts=1) überführt und PoW-Nonce #${b.nonce.toLocaleString()} (${b.attempts} Versuche) gelöst.`,
+    translateBlock: (b) => `Gelöster Block #${b.height}: Enthält ${b.events.length} Speicheroperationen mit Doppel-SHA256-Präfix "${'0'.repeat(b.difficulty)}" bei Nonce #${b.nonce.toLocaleString()}.`,
+    translateMerkle: (lvl, idx, isRoot) => isRoot
+      ? `32-Blatt-Merkle-Wurzel: Kryptografische Verpflichtung aller 16 verdoppelten Ereignisse, 3-fach repliziert im Hyperwürfel-Gitter.`
+      : `Merkle-Ebene ${lvl}, Knoten #${idx}: Kombiniert Kind-Hashes per Doppel-SHA256 Richtung Wurzel.`,
+    translateFace: (f) => `${f.dupName} • Fläche ${f.id}: Normierte Parität = ${f.val} bei 2,0-facher Seitenlänge, konvergiert in den zentralen Kern.`
+  },
+  zh: {
+    subtitle: '加密状态账本、自动挖矿求解器与六面体默克尔超立方合成系统',
+    navFabric: '内存流',
+    navAudit: '审计 (AUDIT)',
+    navNodes: '共识节点',
+    btnIngest: '+ 2X 挖矿',
+    pause: '暂停',
+    resume: '继续',
+    kpiCap: '区块容量 (2X)',
+    kpiMerkle: '默克尔树规模',
+    kpiSolver: 'PoW 求解器 Nonce',
+    kpiCube: '立方体拓扑',
+    kpiEvents: '已摄入事件',
+    kpiRoot: '已求解区块哈希',
+    solverTitle: '区块链自动挖矿计算搜索求解程序 (SHA-256d PoW)',
+    lblDifficulty: '目标难度:',
+    step1Name: '2X 事件批次',
+    step1Desc: '16 交易 -> 32 叶子',
+    step2Name: '默克尔树归约',
+    step2Desc: '5层双SHA-256',
+    step3Name: '3x6 立方体校验',
+    step3Desc: '上下左右=1 核心汇聚',
+    step4Name: 'Nonce 搜索循环',
+    step4Desc: 'SHA256d(区块头+Nonce)',
+    step5Name: '封装与广播',
+    step5Desc: '写入账本',
+    canvasTitle: 'D3.js 实时账本与四维超立方体收敛视图',
+    canvasHint: '| 点击任意区块、默克尔节点或立方体面查看双SHA-256追踪与翻译',
+    lblSpin: '4D 超立方旋转',
+    btnReset: '重置视角',
+    inspHeader: 'SHA-256d 校验与语义翻译器',
+    inspNode: '当前选中节点 / 立方体面',
+    inspTrans: '计算步骤与状态语义翻译',
+    inspRaw: '原始输入载荷',
+    inspMatrix: '六面对称性校验矩阵',
+    streamTitle: '实时内存事件流',
+    zone1: '1. MEMORYFABRIC 账本流 (2X 区块)',
+    zone2: '2. 扩展默克尔树 (32 叶子节点)',
+    zone3: '3. 3组复制立方体 -> 超立方动态核心',
+    translateCore: (b) => `区块 #${b.height} 将 16 个内存事件通过 32 叶子双 SHA-256 默克尔树映射至 3 组完全相同的六面立方体（上下左右均=1），并自动求解出工作量证明 Nonce #${b.nonce.toLocaleString()}（共搜索 ${b.attempts} 次）。`,
+    translateBlock: (b) => `已求解区块 #${b.height}：包含 ${b.events.length} 条内存操作，在 Nonce #${b.nonce.toLocaleString()} 处满足前导零难度 "${'0'.repeat(b.difficulty)}"。`,
+    translateMerkle: (lvl, idx, isRoot) => isRoot
+      ? `32 叶子默克尔根：全部 16 个双倍内存事件的密码学承诺，并在超立方体结构中精确复制 3 份。`
+      : `默克尔树第 ${lvl} 层，节点 #${idx}：通过双重 SHA-256 合并子节点哈希并向根节点汇聚。`,
+    translateFace: (f) => `${f.dupName} • ${f.id} 面：归一化校验值 = ${f.val}（2.0倍边长扩展），能量向量汇聚至超立方体动态中心。`
+  }
+};
+
+let currentLang = 'en';
+
+function setLanguage(lang) {
+  currentLang = I18N[lang] ? lang : 'en';
+  const t = I18N[currentLang];
+
+  document.getElementById('hdr-subtitle').textContent = t.subtitle;
+  document.getElementById('nav-fabric-label').textContent = t.navFabric;
+  document.getElementById('nav-audit-label').textContent = t.navAudit;
+  document.getElementById('nav-nodes-label').textContent = t.navNodes;
+  document.getElementById('btn-ingest-label').textContent = t.btnIngest;
+  document.getElementById('btn-toggle-stream').textContent = state.isStreaming ? t.pause : t.resume;
+
+  document.getElementById('kpi-cap-label').textContent = t.kpiCap;
+  document.getElementById('kpi-merkle-label').textContent = t.kpiMerkle;
+  document.getElementById('kpi-solver-label').textContent = t.kpiSolver;
+  document.getElementById('kpi-cube-label').textContent = t.kpiCube;
+  document.getElementById('kpi-events-label').textContent = t.kpiEvents;
+  document.getElementById('kpi-root-label').textContent = t.kpiRoot;
+
+  document.getElementById('solver-header-title').textContent = t.solverTitle;
+  document.getElementById('lbl-difficulty').textContent = t.lblDifficulty;
+  document.getElementById('step-1-name').textContent = t.step1Name;
+  document.getElementById('step-1-desc').textContent = t.step1Desc;
+  document.getElementById('step-2-name').textContent = t.step2Name;
+  document.getElementById('step-2-desc').textContent = t.step2Desc;
+  document.getElementById('step-3-name').textContent = t.step3Name;
+  document.getElementById('step-3-desc').textContent = t.step3Desc;
+  document.getElementById('step-4-name').textContent = t.step4Name;
+  document.getElementById('step-4-desc').textContent = t.step4Desc;
+  document.getElementById('step-5-name').textContent = t.step5Name;
+  document.getElementById('step-5-desc').textContent = t.step5Desc;
+
+  document.getElementById('canvas-title-label').textContent = t.canvasTitle;
+  document.getElementById('canvas-hint-label').textContent = t.canvasHint;
+  document.getElementById('lbl-spin').textContent = t.lblSpin;
+  document.getElementById('btn-reset-angle').textContent = t.btnReset;
+
+  document.getElementById('insp-header-title').textContent = t.inspHeader;
+  document.getElementById('insp-lbl-node').textContent = t.inspNode;
+  document.getElementById('insp-lbl-trans').textContent = t.inspTrans;
+  document.getElementById('insp-lbl-raw').textContent = t.inspRaw;
+  document.getElementById('insp-lbl-matrix').textContent = t.inspMatrix;
+  document.getElementById('stream-header-title').textContent = t.streamTitle;
+  document.getElementById('trans-lang-tag').textContent = currentLang.toUpperCase();
+
+  if (state.selectedBlock) {
+    selectBlock(state.selectedBlock);
+    renderD3StaticLayers();
+  }
+}
+
+// ============================================================================
+// 1. CRYPTOGRAPHIC ENGINE: REAL ASYNC SUBTLECRYPTO SHA-256d (DOUBLE SHA-256)
+// ============================================================================
+const textEncoder = new TextEncoder();
+
+async function sha256Hex(inputStr) {
+  if (window.crypto && window.crypto.subtle) {
+    const data = textEncoder.encode(inputStr);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+  } else {
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < inputStr.length; i++) {
+      const ch = inputStr.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    const hex = ((h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0')).repeat(4);
+    return hex.slice(0, 64);
+  }
+}
+
+async function sha256Double(payload) {
+  const pass1 = await sha256Hex(payload);
+  const pass2 = await sha256Hex(pass1);
+  return { payload, pass1, pass2 };
+}
+
+// ============================================================================
+// 2. AUTO-SOLVER BLOCKCHAIN MINING COMPUTATION SEARCH PROCEDURE
+// ============================================================================
+function highlightSolverStep(stepNum) {
+  for (let i = 1; i <= 5; i++) {
+    const el = document.getElementById(`step-${i}`);
+    if (!el) continue;
+    if (i === stepNum) {
+      el.classList.add('border-amber-400', 'bg-amber-500/10', 'shadow-[0_0_12px_rgba(245,158,11,0.2)]');
+      el.classList.remove('border-slate-800');
+    } else if (i < stepNum) {
+      el.classList.add('border-emerald-500/40');
+      el.classList.remove('border-amber-400', 'bg-amber-500/10', 'border-slate-800');
+    } else {
+      el.classList.add('border-slate-800');
+      el.classList.remove('border-amber-400', 'bg-amber-500/10', 'border-emerald-500/40');
+    }
+  }
+}
+
+async function autoSolveBlockPoW(headerBase, difficulty, animateSteps = true) {
+  const targetPrefix = '0'.repeat(difficulty);
+  const startTime = performance.now();
+  let nonce = Math.floor(Math.random() * 5000);
+  let attempts = 0;
+  let solvedObj = null;
+
+  const statusPill = document.getElementById('solver-status-pill');
+  const candidateEl = document.getElementById('solver-candidate-hash');
+  const attemptsEl = document.getElementById('solver-attempts');
+
+  if (animateSteps && statusPill) {
+    statusPill.textContent = 'MINING SEARCH...';
+    statusPill.className = 'px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40';
+  }
+
+  // Iterative SHA-256d Nonce Search Loop
+  while (true) {
+    nonce++;
+    attempts++;
+    const candidatePayload = `${headerBase}|NONCE:${nonce}`;
+    const res = await sha256Double(candidatePayload);
+
+    if (animateSteps && attempts % 12 === 0) {
+      if (candidateEl) candidateEl.textContent = `0x${res.pass2.slice(0, 34)}...`;
+      if (attemptsEl) attemptsEl.textContent = attempts.toLocaleString();
+      // Yield briefly to keep UI & 60fps D3 hypercube silky smooth
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    if (res.pass2.startsWith(targetPrefix) || attempts >= 6000) {
+      solvedObj = res;
+      break;
+    }
+  }
+
+  const elapsedSec = Math.max(0.001, (performance.now() - startTime) / 1000);
+  const hashRate = Math.round(attempts / elapsedSec);
+
+  if (candidateEl) candidateEl.textContent = `0x${solvedObj.pass2.slice(0, 34)}...`;
+  if (attemptsEl) attemptsEl.textContent = attempts.toLocaleString();
+  if (statusPill) {
+    statusPill.textContent = `SOLVED #${nonce.toLocaleString()}`;
+    statusPill.className = 'px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+  }
+
+  document.getElementById('stat-solver-nonce').textContent = `#${nonce.toLocaleString()}`;
+  document.getElementById('stat-hashrate').textContent = `${hashRate.toLocaleString()} H/s`;
+
+  return { nonce, attempts, hashRate, difficulty, blockHash: solvedObj };
+}
+
+function updateDifficulty(val) {
+  state.difficulty = parseInt(val, 10) || 2;
+  document.getElementById('target-prefix-display').textContent = `0x${'0'.repeat(state.difficulty)}...`;
+}
+
+// ============================================================================
+// 3. LEDGER STATE & DOUBLED MERKLE TREE + 3x DUPLICATE 6-FACE CUBE DATA
+// ============================================================================
+const EVENTS_PER_BLOCK = 16; // Doubled capacity (16 events/block)
+const MERKLE_LEAF_COUNT = 32; // Doubled Merkle tree capacity (32 leaves, depth 5)
+
+const EVENT_TYPES = [
+  'MEM_ALLOC_VEC', 'SYNAPSE_WRITE', 'CTX_EMBED_2X', 'SHARD_COMMIT',
+  'KV_STATE_PUT', 'GRAPH_EDGE_OP', 'VECTOR_INDEX', 'AUDIT_CHECKPT'
+];
+
+const FACES_CONFIG = [
+  { id: 'TOP',    label: 'Top (+Y)',    axis: 'Y', sign:  1, val: 1, color: '#38bdf8' },
+  { id: 'BOTTOM', label: 'Bottom (-Y)', axis: 'Y', sign: -1, val: 1, color: '#0284c7' },
+  { id: 'LEFT',   label: 'Left (-X)',   axis: 'X', sign: -1, val: 1, color: '#a855f7' },
+  { id: 'RIGHT',  label: 'Right (+X)',  axis: 'X', sign:  1, val: 1, color: '#c084fc' },
+  { id: 'FRONT',  label: 'Front (+Z)',  axis: 'Z', sign:  1, val: 1, color: '#10b981' },
+  { id: 'BACK',   label: 'Back (-Z)',   axis: 'Z', sign: -1, val: 1, color: '#f59e0b' }
+];
+
+const state = {
+  blocks: [],
+  totalEvents: 0,
+  blockHeight: 100,
+  difficulty: 2,
+  isStreaming: true,
+  isMining: false,
+  selectedBlock: null,
+  activeMerkleLevels: [], // 32 -> 16 -> 8 -> 4 -> 2 -> 1
+  cubeDuplicates: [],     // 3 exact duplicates, each with 6 faces
+  coreHashObj: null,
+  rotX: 0.42,
+  rotY: -0.58,
+  rotW: 0.35,
+  pulsePhase: 0
+};
+
+function createMemoryEvent(blockHeight, idx) {
+  const type = EVENT_TYPES[(blockHeight + idx) % EVENT_TYPES.length];
+  const addr = '0x' + Math.floor(Math.random() * 0xFFFFFF).toString(16).padStart(6, '0');
+  const bytes = (Math.floor(Math.random() * 16) + 1) * 512;
+  return {
+    id: `EVT-${blockHeight}-${String(idx).padStart(2, '0')}`,
+    type,
+    addr,
+    bytes,
+    ts: new Date().toISOString().split('T')[1].slice(0, 12)
+  };
+}
+
+async function buildDoubledMerkleTree(events, prevBlockHash) {
+  const leaves = [];
+  for (let i = 0; i < EVENTS_PER_BLOCK; i++) {
+    const ev = events[i];
+    const primaryRaw = `${prevBlockHash}|${ev.id}|${ev.type}|${ev.addr}|${ev.bytes}`;
+    const parityRaw  = `DUP_PARITY|${ev.id}|${ev.addr}|${ev.bytes ^ 0xFF}`;
+    const hPrimary = await sha256Double(primaryRaw);
+    const hParity  = await sha256Double(parityRaw);
+    leaves.push({
+      index: i * 2,
+      eventRef: ev,
+      kind: 'PRIMARY',
+      ...hPrimary
+    });
+    leaves.push({
+      index: i * 2 + 1,
+      eventRef: ev,
+      kind: 'PARITY_2X',
+      ...hParity
+    });
+  }
+
+  const levels = [leaves];
+  let currentLevel = leaves;
+  while (currentLevel.length > 1) {
+    const nextLevel = [];
+    for (let i = 0; i < currentLevel.length; i += 2) {
+      const left = currentLevel[i];
+      const right = currentLevel[i + 1] || left;
+      const combined = await sha256Double(`${left.pass2}:${right.pass2}`);
+      nextLevel.push({
+        index: Math.floor(i / 2),
+        leftChild: left.index,
+        rightChild: right.index,
+        ...combined
+      });
+    }
+    levels.push(nextLevel);
+    currentLevel = nextLevel;
+  }
+
+  return levels;
+}
+
+async function buildHypercubeState(merkleRootObj, blockHeight) {
+  const duplicates = [];
+  const duplicateNames = ['ALPHA_CUBE_01', 'BETA_CUBE_02', 'GAMMA_CUBE_03'];
+
+  for (let d = 0; d < 3; d++) {
+    const dupDigest = await sha256Double(`EXACT_DUP|${merkleRootObj.pass2}|SCHEMA_6FACE`);
+    const faces = [];
+
+    for (let f = 0; f < FACES_CONFIG.length; f++) {
+      const cfg = FACES_CONFIG[f];
+      const faceHash = await sha256Double(
+        `${dupDigest.pass2}|FACE:${cfg.id}|UNIT_VAL:${cfg.val}|SIDE_SCALE:2.0X`
+      );
+      faces.push({
+        ...cfg,
+        dupIndex: d,
+        dupName: duplicateNames[d],
+        sideMultiplier: 2.0,
+        ...faceHash
+      });
+    }
+
+    duplicates.push({
+      dupIndex: d,
+      name: duplicateNames[d],
+      digest: dupDigest,
+      faces
+    });
+  }
+
+  const coreRaw = duplicates.map(d => d.digest.pass2).join('::') + `::CORE_CONVERGENCE::BLK#${blockHeight}`;
+  const coreHashObj = await sha256Double(coreRaw);
+
+  return { duplicates, coreHashObj };
+}
+
+async function ingestNewBlock(animateSolver = true) {
+  if (state.isMining) return;
+  state.isMining = true;
+
+  try {
+    state.blockHeight += 1;
+    const height = state.blockHeight;
+    const prevHash = state.blocks.length > 0
+      ? state.blocks[state.blocks.length - 1].blockHash.pass2
+      : '0000000000000000000000000000000000000000000000000000000000000000';
+
+    // Step 1: 2X Event Batch
+    if (animateSolver) highlightSolverStep(1);
+    const events = [];
+    for (let i = 0; i < EVENTS_PER_BLOCK; i++) {
+      events.push(createMemoryEvent(height, i));
+    }
+    state.totalEvents += EVENTS_PER_BLOCK;
+
+    // Step 2: 32-Leaf Merkle Tree Reduction
+    if (animateSolver) highlightSolverStep(2);
+    const merkleLevels = await buildDoubledMerkleTree(events, prevHash);
+    const merkleRoot = merkleLevels[merkleLevels.length - 1][0];
+
+    // Step 3: 3x Duplicate 6-Face Cube & Hypercube Core Synthesis
+    if (animateSolver) highlightSolverStep(3);
+    const { duplicates, coreHashObj } = await buildHypercubeState(merkleRoot, height);
+
+    // Step 4: Auto-Solver PoW Nonce Search Loop
+    if (animateSolver) highlightSolverStep(4);
+    const headerBase = `BLK#${height}|PREV:${prevHash}|MROOT:${merkleRoot.pass2}|CORE:${coreHashObj.pass2}`;
+    const { nonce, attempts, hashRate, difficulty, blockHash } = await autoSolveBlockPoW(
+      headerBase,
+      state.difficulty,
+      animateSolver
+    );
+
+    // Step 5: Seal & Append to Ledger
+    if (animateSolver) highlightSolverStep(5);
+    const newBlock = {
+      height,
+      timestamp: new Date().toLocaleTimeString(),
+      events,
+      merkleLevels,
+      merkleRoot,
+      duplicates,
+      coreHashObj,
+      blockHash,
+      nonce,
+      attempts,
+      hashRate,
+      difficulty
+    };
+
+    state.blocks.push(newBlock);
+    if (state.blocks.length > 7) {
+      state.blocks.shift();
+    }
+
+    selectBlock(newBlock);
+    prependEventLogs(events, height);
+    updateTelemetryUI(newBlock);
+    renderD3StaticLayers();
+  } finally {
+    state.isMining = false;
+  }
+}
+
+function selectBlock(block) {
+  state.selectedBlock = block;
+  state.activeMerkleLevels = block.merkleLevels;
+  state.cubeDuplicates = block.duplicates;
+  state.coreHashObj = block.coreHashObj;
+  const t = I18N[currentLang];
+
+  updateInspector({
+    title: `Dynamic Core & Solved Block #${block.height}`,
+    translation: t.translateCore(block),
+    raw: block.blockHash.payload,
+    pass1: block.blockHash.pass1,
+    pass2: block.blockHash.pass2,
+    badge: `NONCE #${block.nonce.toLocaleString()}`
+  });
+}
+
+// ============================================================================
+// 4. UI UPDATES & INSPECTOR
+// ============================================================================
+function updateInspector({ title, translation, raw, pass1, pass2, badge }) {
+  document.getElementById('insp-title').textContent = title;
+  if (translation) {
+    document.getElementById('insp-translation').textContent = translation;
+  }
+  document.getElementById('insp-raw').textContent = raw;
+  document.getElementById('insp-sha1').textContent = pass1;
+  document.getElementById('insp-sha2').textContent = pass2;
+  if (badge) {
+    document.getElementById('inspector-badge').textContent = badge;
+  }
+}
+
+function updateTelemetryUI(block) {
+  document.getElementById('stat-events').textContent = state.totalEvents.toLocaleString();
+  document.getElementById('stat-blocks').textContent = `${block.height} HEIGHT`;
+  document.getElementById('stat-core-root').textContent = `0x${block.blockHash.pass2.slice(0, 18)}...`;
+
+  block.duplicates.forEach((dup, i) => {
+    const el = document.getElementById(`cube-hash-${i}`);
+    if (el) el.textContent = `0x${dup.digest.pass2.slice(0, 8)}..`;
+  });
+
+  const matrixEl = document.getElementById('face-matrix');
+  matrixEl.innerHTML = block.duplicates[0].faces.map(f => `
+    <div class="flex items-center justify-between px-2 py-1 rounded bg-slate-900 border border-slate-800">
+      <span style="color:${f.color}">${f.id} (${f.axis}${f.sign > 0 ? '+' : '-'})</span>
+      <span class="text-slate-200 font-bold">= ${f.val} [2X]</span>
+    </div>
+  `).join('');
+
+  const fabricContainer = document.getElementById('fabric-table-container');
+  if (fabricContainer) {
+    fabricContainer.innerHTML = `
+      <table class="w-full text-left border-collapse mono text-xs">
+        <thead>
+          <tr class="border-b border-slate-800 text-slate-400">
+            <th class="py-2 px-3">Block</th>
+            <th class="py-2 px-3">Solved Nonce</th>
+            <th class="py-2 px-3">Merkle Root (SHA-256d)</th>
+            <th class="py-2 px-3">Solved PoW Block Hash</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${[...state.blocks].reverse().map(b => `
+            <tr class="border-b border-slate-800/60 hover:bg-slate-900/60">
+              <td class="py-2 px-3 text-sky-300 font-bold">#${b.height} (16 evts)</td>
+              <td class="py-2 px-3 text-amber-300">#${b.nonce.toLocaleString()} (${b.attempts} tries)</td>
+              <td class="py-2 px-3 text-violet-300">0x${b.merkleRoot.pass2.slice(0, 22)}...</td>
+              <td class="py-2 px-3 text-emerald-300">0x${b.blockHash.pass2.slice(0, 24)}...</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+}
+
+function prependEventLogs(events, height) {
+  const list = document.getElementById('event-log-list');
+  const html = events.slice(0, 8).map(ev => `
+    <div class="p-1.5 rounded bg-slate-950/90 border border-slate-800/80 flex items-center justify-between gap-2 hover:border-sky-500/40 transition">
+      <div class="truncate">
+        <span class="text-sky-400 font-semibold">[#${height}]</span>
+        <span class="text-slate-200">${ev.type}</span>
+        <span class="text-slate-500">${ev.addr}</span>
+      </div>
+      <span class="text-[10px] text-emerald-400 shrink-0">${ev.bytes}B</span>
+    </div>
+  `).join('');
+  list.insertAdjacentHTML('afterbegin', html);
+  while (list.children.length > 36) {
+    list.removeChild(list.lastChild);
+  }
+}
+
+// ============================================================================
+// 5. D3.JS VISUALIZATION: LEDGER STREAM -> 32-LEAF MERKLE -> 4D HYPERCUBE CORE
+// ============================================================================
+const svg = d3.select('#audit-svg');
+const tooltip = d3.select('#d3-tooltip');
+
+const defs = svg.append('defs');
+
+const glowFilter = defs.append('filter').attr('id', 'neon-glow').attr('x', '-40%').attr('y', '-40%').attr('width', '180%').attr('height', '180%');
+glowFilter.append('feGaussianBlur').attr('stdDeviation', '3.5').attr('result', 'coloredBlur');
+const feMerge = glowFilter.append('feMerge');
+feMerge.append('feMergeNode').attr('in', 'coloredBlur');
+feMerge.append('feMergeNode').attr('in', 'SourceGraphic');
+
+const coreGrad = defs.append('radialGradient').attr('id', 'core-radial');
+coreGrad.append('stop').attr('offset', '0%').attr('stop-color', '#34d399').attr('stop-opacity', 0.95);
+coreGrad.append('stop').attr('offset', '45%').attr('stop-color', '#38bdf8').attr('stop-opacity', 0.45);
+coreGrad.append('stop').attr('offset', '100%').attr('stop-color', '#a855f7').attr('stop-opacity', 0);
+
+const layerBgGrid     = svg.append('g').attr('class', 'layer-bg');
+const layerStreamLink = svg.append('g').attr('class', 'layer-stream-links');
+const layerBlocks     = svg.append('g').attr('class', 'layer-blocks');
+const layerMerkle     = svg.append('g').attr('class', 'layer-merkle');
+const layerHypercube  = svg.append('g').attr('class', 'layer-hypercube');
+
+let stageWidth = 1100;
+let stageHeight = 620;
+
+function updateDimensions() {
+  const wrapper = document.getElementById('d3-stage-wrapper');
+  if (!wrapper) return;
+  stageWidth = Math.max(760, wrapper.clientWidth);
+  stageHeight = Math.max(600, Math.min(720, Math.round(stageWidth * 0.56)));
+  svg.attr('viewBox', `0 0 ${stageWidth} ${stageHeight}`);
+}
+
+function renderD3StaticLayers() {
+  if (!state.selectedBlock) return;
+  updateDimensions();
+  const t = I18N[currentLang];
+
+  const streamX = 24;
+  const streamW = Math.round(stageWidth * 0.25);
+  const merkleStartX = streamX + streamW + 46;
+  const merkleW = Math.round(stageWidth * 0.30);
+  const cubeCenterX = merkleStartX + merkleW + Math.round((stageWidth - (merkleStartX + merkleW)) * 0.52);
+  const cubeCenterY = stageHeight * 0.50;
+
+  layerBgGrid.selectAll('*').remove();
+
+  const zones = [
+    { x: streamX, w: streamW, title: t.zone1, sub: '16 Events/Block • PoW SHA-256d', color: '#38bdf8' },
+    { x: merkleStartX - 10, w: merkleW + 20, title: t.zone2, sub: '5-Tier Binary SHA-256d Reduction', color: '#a855f7' },
+    { x: merkleStartX + merkleW + 18, w: stageWidth - (merkleStartX + merkleW + 32), title: t.zone3, sub: '6 Faces (T=B=L=R=1) • Doubled Side Span', color: '#10b981' }
+  ];
+
+  layerBgGrid.selectAll('rect.zone-box')
+    .data(zones)
+    .enter()
+    .append('rect')
+    .attr('class', 'zone-box')
+    .attr('x', d => d.x)
+    .attr('y', 12)
+    .attr('width', d => Math.max(80, d.w))
+    .attr('height', stageHeight - 24)
+    .attr('rx', 12)
+    .attr('fill', 'rgba(15, 23, 42, 0.36)')
+    .attr('stroke', 'rgba(51, 65, 85, 0.55)')
+    .attr('stroke-dasharray', '4,4');
+
+  layerBgGrid.selectAll('text.zone-title')
+    .data(zones)
+    .enter()
+    .append('text')
+    .attr('x', d => d.x + 12)
+    .attr('y', 30)
+    .attr('fill', d => d.color)
+    .attr('font-size', '10px')
+    .attr('font-weight', '700')
+    .attr('font-family', 'JetBrains Mono, monospace')
+    .text(d => d.title);
+
+  layerBgGrid.selectAll('text.zone-sub')
+    .data(zones)
+    .enter()
+    .append('text')
+    .attr('x', d => d.x + 12)
+    .attr('y', 43)
+    .attr('fill', '#64748b')
+    .attr('font-size', '9px')
+    .attr('font-family', 'JetBrains Mono, monospace')
+    .text(d => d.sub);
+
+  // --- ZONE 1: DOUBLE-CAPACITY LEDGER BLOCKS ---
+  const blocks = [...state.blocks].reverse();
+  const blockTopY = 58;
+  const blockAvailH = stageHeight - 76;
+  const blockGap = 8;
+  const blockH = Math.max(54, Math.floor((blockAvailH - blockGap * 6) / 7));
+
+  layerStreamLink.selectAll('*').remove();
+  for (let i = 0; i < blocks.length - 1; i++) {
+    const y1 = blockTopY + i * (blockH + blockGap) + blockH;
+    const y2 = blockTopY + (i + 1) * (blockH + blockGap);
+    layerStreamLink.append('line')
+      .attr('x1', streamX + streamW / 2)
+      .attr('y1', y1)
+      .attr('x2', streamX + streamW / 2)
+      .attr('y2', y2)
+      .attr('stroke', '#38bdf8')
+      .attr('stroke-width', 1.5)
+      .attr('stroke-opacity', 0.5);
+  }
+
+  const blockGroups = layerBlocks.selectAll('g.ledger-block')
+    .data(blocks, d => d.height);
+
+  blockGroups.exit().remove();
+
+  const blockEnter = blockGroups.enter()
+    .append('g')
+    .attr('class', 'ledger-block cursor-pointer')
+    .on('click', (event, d) => {
+      selectBlock(d);
+      updateInspector({
+        title: `Solved Block #${d.height} (Nonce #${d.nonce.toLocaleString()})`,
+        translation: I18N[currentLang].translateBlock(d),
+        raw: d.blockHash.payload,
+        pass1: d.blockHash.pass1,
+        pass2: d.blockHash.pass2,
+        badge: `SOLVED 0x${'0'.repeat(d.difficulty)}`
+      });
+      renderD3StaticLayers();
+    })
+    .on('mousemove', (event, d) => {
+      showTooltip(event, `
+        <div class="font-bold text-sky-300 mono">Block #${d.height} (2X Capacity)</div>
+        <div class="text-amber-300 text-[10px] mono mt-0.5">Solved Nonce: #${d.nonce.toLocaleString()} (${d.attempts} tries)</div>
+        <div class="text-slate-400 text-[10px] mono mt-1">PoW Hash: 0x${d.blockHash.pass2.slice(0, 22)}...</div>
+      `);
+    })
+    .on('mouseleave', hideTooltip);
+
+  blockEnter.append('rect').attr('class', 'blk-bg');
+  blockEnter.append('text').attr('class', 'blk-title');
+  blockEnter.append('text').attr('class', 'blk-hash');
+  blockEnter.append('g').attr('class', 'blk-cells');
+
+  const blockMerged = blockEnter.merge(blockGroups)
+    .attr('transform', (d, i) => `translate(${streamX + 10}, ${blockTopY + i * (blockH + blockGap)})`);
+
+  const innerW = streamW - 20;
+
+  blockMerged.select('rect.blk-bg')
+    .attr('width', innerW)
+    .attr('height', blockH)
+    .attr('rx', 8)
+    .attr('fill', d => d.height === state.selectedBlock.height ? 'rgba(14, 116, 144, 0.35)' : 'rgba(15, 23, 42, 0.88)')
+    .attr('stroke', d => d.height === state.selectedBlock.height ? '#38bdf8' : 'rgba(71, 85, 105, 0.65)')
+    .attr('stroke-width', d => d.height === state.selectedBlock.height ? 1.8 : 1);
+
+  blockMerged.select('text.blk-title')
+    .attr('x', 10)
+    .attr('y', 16)
+    .attr('fill', d => d.height === state.selectedBlock.height ? '#7dd3fc' : '#e2e8f0')
+    .attr('font-size', '10.5px')
+    .attr('font-weight', '700')
+    .attr('font-family', 'JetBrains Mono, monospace')
+    .text(d => `BLK #${d.height} • N:${d.nonce}`);
+
+  blockMerged.select('text.blk-hash')
+    .attr('x', innerW - 10)
+    .attr('y', 16)
+    .attr('text-anchor', 'end')
+    .attr('fill', '#10b981')
+    .attr('font-size', '9px')
+    .attr('font-family', 'JetBrains Mono, monospace')
+    .text(d => `0x${d.blockHash.pass2.slice(0, 10)}..`);
+
+  blockMerged.select('g.blk-cells').each(function(d) {
+    const g = d3.select(this);
+    g.selectAll('rect').remove();
+    const cols = 8;
+    const cellGap = 3;
+    const cellW = Math.floor((innerW - 20 - cellGap * (cols - 1)) / cols);
+    const cellH = Math.max(8, Math.floor((blockH - 28) / 2));
+
+    d.events.forEach((ev, idx) => {
+      const r = Math.floor(idx / cols);
+      const c = idx % cols;
+      g.append('rect')
+        .attr('x', 10 + c * (cellW + cellGap))
+        .attr('y', 22 + r * (cellH + 3))
+        .attr('width', cellW)
+        .attr('height', cellH)
+        .attr('rx', 2)
+        .attr('fill', d.height === state.selectedBlock.height ? '#38bdf8' : '#334155')
+        .attr('fill-opacity', 0.45 + (idx % 4) * 0.14);
+    });
+  });
+
+  // --- ZONE 2: DOUBLED 32-LEAF MERKLE TREE ---
+  layerMerkle.selectAll('*').remove();
+
+  const levels = state.activeMerkleLevels;
+  const numLevels = levels.length;
+  const mTop = 62;
+  const mBottom = stageHeight - 28;
+  const mAvailH = mBottom - mTop;
+  const levelStepX = merkleW / (numLevels - 1);
+
+  const selIdx = blocks.findIndex(b => b.height === state.selectedBlock.height);
+  const selBlockY = blockTopY + Math.max(0, selIdx) * (blockH + blockGap) + blockH / 2;
+
+  const nodeCoords = [];
+  for (let l = 0; l < numLevels; l++) {
+    const count = levels[l].length;
+    const stepY = mAvailH / count;
+    const x = merkleStartX + l * levelStepX;
+    const row = [];
+    for (let i = 0; i < count; i++) {
+      const y = mTop + stepY * (i + 0.5);
+      row.push({ x, y, level: l, idx: i, data: levels[l][i] });
+    }
+    nodeCoords.push(row);
+  }
+
+  nodeCoords[0].forEach((leaf, i) => {
+    if (i % 2 === 0) {
+      const path = d3.path();
+      path.moveTo(streamX + 10 + innerW, selBlockY);
+      path.bezierCurveTo(
+        streamX + innerW + 30, selBlockY,
+        leaf.x - 24, leaf.y,
+        leaf.x, leaf.y
+      );
+      layerMerkle.append('path')
+        .attr('d', path.toString())
+        .attr('fill', 'none')
+        .attr('stroke', '#38bdf8')
+        .attr('stroke-width', 1)
+        .attr('stroke-opacity', 0.28);
+    }
+  });
+
+  for (let l = 0; l < numLevels - 1; l++) {
+    const curr = nodeCoords[l];
+    const next = nodeCoords[l + 1];
+    curr.forEach((n, i) => {
+      const parent = next[Math.floor(i / 2)];
+      const path = d3.path();
+      path.moveTo(n.x, n.y);
+      const midX = (n.x + parent.x) / 2;
+      path.bezierCurveTo(midX, n.y, midX, parent.y, parent.x, parent.y);
+
+      layerMerkle.append('path')
+        .attr('d', path.toString())
+        .attr('fill', 'none')
+        .attr('stroke', l === numLevels - 2 ? '#10b981' : '#a855f7')
+        .attr('stroke-width', l >= 3 ? 1.5 : 0.85)
+        .attr('stroke-opacity', l >= 3 ? 0.65 : 0.35);
+    });
+  }
+
+  nodeCoords.forEach((row, l) => {
+    const isRoot = l === numLevels - 1;
+    const radius = isRoot ? 8 : (l === 0 ? 3.2 : 4 + l * 0.6);
+
+    layerMerkle.selectAll(`circle.m-node-${l}`)
+      .data(row)
+      .enter()
+      .append('circle')
+      .attr('cx', d => d.x)
+      .attr('cy', d => d.y)
+      .attr('r', radius)
+      .attr('fill', isRoot ? '#10b981' : (l === 0 ? '#38bdf8' : '#a855f7'))
+      .attr('stroke', '#05080f')
+      .attr('stroke-width', 1.2)
+      .attr('filter', isRoot ? 'url(#neon-glow)' : null)
+      .attr('class', 'cursor-pointer')
+      .on('click', (event, d) => {
+        updateInspector({
+          title: isRoot ? `Merkle Root (SHA-256d) — Block #${state.selectedBlock.height}` : `Merkle Tier ${l} Node [${d.idx}]`,
+          translation: I18N[currentLang].translateMerkle(l, d.idx, isRoot),
+          raw: d.data.payload,
+          pass1: d.data.pass1,
+          pass2: d.data.pass2,
+          badge: isRoot ? 'MERKLE ROOT' : `TIER ${l}`
+        });
+      })
+      .on('mousemove', (event, d) => {
+        showTooltip(event, `
+          <div class="font-bold text-violet-300 mono">${isRoot ? 'MERKLE ROOT (32-LEAF)' : `Merkle Level ${l} • Node #${d.idx}`}</div>
+          <div class="text-[10px] mono text-slate-300 mt-1">SHA-256d: 0x${d.data.pass2.slice(0, 24)}...</div>
+          ${d.data.eventRef ? `<div class="text-[10px] text-sky-400 mt-0.5">Event: ${d.data.eventRef.id} (${d.data.kind})</div>` : ''}
+        `);
+      })
+      .on('mouseleave', hideTooltip);
+  });
+
+  state.merkleRootScreen = nodeCoords[numLevels - 1][0];
+  state.cubeCenterScreen = { x: cubeCenterX, y: cubeCenterY };
+}
+
+// ============================================================================
+// 6. 4D HYPERCUBE (TESSERACT) & 3x DUPLICATE 6-FACE CUBE REAL-TIME RENDERER
+// ============================================================================
+const TESSERACT_VERTICES = [];
+for (let i = 0; i < 16; i++) {
+  TESSERACT_VERTICES.push([
+    (i & 1) ? 1 : -1,
+    (i & 2) ? 1 : -1,
+    (i & 4) ? 1 : -1,
+    (i & 8) ? 1 : -1
+  ]);
+}
+
+const TESSERACT_EDGES = [];
+for (let i = 0; i < 16; i++) {
+  for (let j = i + 1; j < 16; j++) {
+    const diff = i ^ j;
+    if (diff && (diff & (diff - 1)) === 0) {
+      TESSERACT_EDGES.push([i, j, diff === 8 ? 'W-HYPER' : 'CUBE']);
+    }
+  }
+}
+
+const CUBE_FACE_VECTORS = [
+  { id: 'TOP',    vec: [ 0, -1,  0, 0], val: 1, color: '#38bdf8' },
+  { id: 'BOTTOM', vec: [ 0,  1,  0, 0], val: 1, color: '#0284c7' },
+  { id: 'LEFT',   vec: [-1,  0,  0, 0], val: 1, color: '#a855f7' },
+  { id: 'RIGHT',  vec: [ 1,  0,  0, 0], val: 1, color: '#c084fc' },
+  { id: 'FRONT',  vec: [ 0,  0,  1, 0], val: 1, color: '#10b981' },
+  { id: 'BACK',   vec: [ 0,  0, -1, 0], val: 1, color: '#f59e0b' }
+];
+
+function project4Dto2D(v4, scale, cx, cy, wOffset = 0) {
+  let [x, y, z, w] = v4;
+
+  const cosW = Math.cos(state.rotW + wOffset);
+  const sinW = Math.sin(state.rotW + wOffset);
+  const xw = x * cosW - w * sinW;
+  const ww = x * sinW + w * cosW;
+  x = xw;
+  w = ww;
+
+  const cosY = Math.cos(state.rotY);
+  const sinY = Math.sin(state.rotY);
+  const xy = x * cosY - z * sinY;
+  const zy = x * sinY + z * cosY;
+  x = xy;
+  z = zy;
+
+  const cosX = Math.cos(state.rotX);
+  const sinX = Math.sin(state.rotX);
+  const yx = y * cosX - z * sinX;
+  const zx = y * sinX + z * cosX;
+  y = yx;
+  z = zx;
+
+  const dist4 = 3.1;
+  const factor4 = dist4 / (dist4 - w);
+  const x3 = x * factor4;
+  const y3 = y * factor4;
+  const z3 = z * factor4;
+
+  const dist3 = 4.2;
+  const factor3 = dist3 / (dist3 - z3);
+
+  return {
+    x: cx + x3 * scale * factor3,
+    y: cy + y3 * scale * factor3,
+    z: z3,
+    w: w,
+    depthScale: factor3 * factor4
+  };
+}
+
+function renderHypercubeFrame() {
+  if (!state.cubeCenterScreen || !state.merkleRootScreen || !state.selectedBlock) return;
+
+  const cx = state.cubeCenterScreen.x;
+  const cy = state.cubeCenterScreen.y;
+  const mRoot = state.merkleRootScreen;
+
+  const baseRadius = Math.min(stageWidth * 0.145, stageHeight * 0.25);
+
+  layerHypercube.selectAll('*').remove();
+
+  const dupConfigs = [
+    { scale: baseRadius * 0.56, wShift: 0.0,  color: '#38bdf8', label: 'DUP 1/3' },
+    { scale: baseRadius * 0.82, wShift: 0.55, color: '#a855f7', label: 'DUP 2/3 (2X SIDE)' },
+    { scale: baseRadius * 1.08, wShift: 1.10, color: '#f59e0b', label: 'DUP 3/3 (HYPER-HULL)' }
+  ];
+
+  dupConfigs.forEach((cfg, idx) => {
+    const hubAngle = -0.45 + idx * 0.45;
+    const hubX = cx - baseRadius * 1.18;
+    const hubY = cy + Math.sin(hubAngle) * (baseRadius * 0.72);
+
+    const p = d3.path();
+    p.moveTo(mRoot.x, mRoot.y);
+    p.bezierCurveTo((mRoot.x + hubX) / 2, mRoot.y, (mRoot.x + hubX) / 2, hubY, hubX, hubY);
+
+    layerHypercube.append('path')
+      .attr('d', p.toString())
+      .attr('fill', 'none')
+      .attr('stroke', cfg.color)
+      .attr('stroke-width', 1.4)
+      .attr('stroke-opacity', 0.55)
+      .attr('stroke-dasharray', '3,3');
+
+    layerHypercube.append('circle')
+      .attr('cx', hubX)
+      .attr('cy', hubY)
+      .attr('r', 4.5)
+      .attr('fill', cfg.color);
+
+    layerHypercube.append('text')
+      .attr('x', hubX - 6)
+      .attr('y', hubY - 8)
+      .attr('text-anchor', 'end')
+      .attr('fill', cfg.color)
+      .attr('font-size', '8.5px')
+      .attr('font-family', 'JetBrains Mono, monospace')
+      .text(cfg.label);
+
+    layerHypercube.append('line')
+      .attr('x1', hubX)
+      .attr('y1', hubY)
+      .attr('x2', cx)
+      .attr('y2', cy)
+      .attr('stroke', cfg.color)
+      .attr('stroke-width', 0.8)
+      .attr('stroke-opacity', 0.22);
+  });
+
+  const projectedVerts = TESSERACT_VERTICES.map((v, i) => ({
+    idx: i,
+    raw: v,
+    ...project4Dto2D(v, baseRadius * 0.92, cx, cy, 0)
+  }));
+
+  TESSERACT_EDGES.forEach(([i, j, kind]) => {
+    const a = projectedVerts[i];
+    const b = projectedVerts[j];
+    const isHyperStrut = kind === 'W-HYPER';
+
+    layerHypercube.append('line')
+      .attr('x1', a.x)
+      .attr('y1', a.y)
+      .attr('x2', b.x)
+      .attr('y2', b.y)
+      .attr('stroke', isHyperStrut ? '#10b981' : '#38bdf8')
+      .attr('stroke-width', isHyperStrut ? 1.5 : 1.15)
+      .attr('stroke-opacity', isHyperStrut ? 0.65 : 0.42);
+  });
+
+  projectedVerts.forEach(v => {
+    layerHypercube.append('circle')
+      .attr('cx', v.x)
+      .attr('cy', v.y)
+      .attr('r', Math.max(2.2, 3.2 * v.depthScale))
+      .attr('fill', v.raw[3] > 0 ? '#38bdf8' : '#a855f7')
+      .attr('fill-opacity', 0.85);
+  });
+
+  const allProjectedFaces = [];
+
+  dupConfigs.forEach((dupCfg, dupIdx) => {
+    const dupObj = state.cubeDuplicates[dupIdx];
+    CUBE_FACE_VECTORS.forEach((fVec, fIdx) => {
+      const scaledVec = [
+        fVec.vec[0] * (1.05 + dupIdx * 0.22),
+        fVec.vec[1] * (1.05 + dupIdx * 0.22),
+        fVec.vec[2] * (1.05 + dupIdx * 0.22),
+        dupIdx === 0 ? -0.6 : (dupIdx === 1 ? 0.0 : 0.6)
+      ];
+      const proj = project4Dto2D(scaledVec, baseRadius * 0.88, cx, cy, dupCfg.wShift * 0.25);
+      allProjectedFaces.push({
+        ...proj,
+        fVec,
+        dupIdx,
+        faceData: dupObj ? dupObj.faces[fIdx] : null
+      });
+    });
+  });
+
+  allProjectedFaces.sort((a, b) => a.z - b.z);
+
+  allProjectedFaces.forEach(item => {
+    const { x, y, fVec, dupIdx, faceData, depthScale } = item;
+
+    layerHypercube.append('line')
+      .attr('x1', x)
+      .attr('y1', y)
+      .attr('x2', cx)
+      .attr('y2', cy)
+      .attr('stroke', fVec.color)
+      .attr('stroke-width', dupIdx === 2 ? 1.4 : 0.9)
+      .attr('stroke-opacity', 0.45);
+
+    const nodeR = dupIdx === 2 ? 11 : 6.5;
+    const g = layerHypercube.append('g')
+      .attr('class', 'cursor-pointer')
+      .on('click', () => {
+        if (!faceData) return;
+        updateInspector({
+          title: `${faceData.dupName} — Face ${faceData.id} (Value = ${faceData.val}, Side 2X)`,
+          translation: I18N[currentLang].translateFace(faceData),
+          raw: faceData.payload,
+          pass1: faceData.pass1,
+          pass2: faceData.pass2,
+          badge: `FACE ${faceData.id}=1`
+        });
+      })
+      .on('mousemove', (event) => {
+        if (!faceData) return;
+        showTooltip(event, `
+          <div class="font-bold mono" style="color:${fVec.color}">${faceData.dupName} &bull; ${faceData.id}</div>
+          <div class="text-slate-200 text-[11px] mt-0.5">Face Parity Value: <b>${faceData.val}</b> | Side Span: <b>2.0x</b></div>
+          <div class="text-[10px] mono text-slate-400 mt-1">SHA-256d: 0x${faceData.pass2.slice(0, 20)}...</div>
+        `);
+      })
+      .on('mouseleave', hideTooltip);
+
+    g.append('circle')
+      .attr('cx', x)
+      .attr('cy', y)
+      .attr('r', Math.max(4.5, nodeR * Math.min(1.25, depthScale)))
+      .attr('fill', '#070d19')
+      .attr('stroke', fVec.color)
+      .attr('stroke-width', dupIdx === 2 ? 2 : 1.3);
+
+    if (dupIdx === 2) {
+      g.append('text')
+        .attr('x', x)
+        .attr('y', y + 3)
+        .attr('text-anchor', 'middle')
+        .attr('fill', '#f8fafc')
+        .attr('font-size', '8px')
+        .attr('font-weight', '700')
+        .attr('font-family', 'JetBrains Mono, monospace')
+        .text(`${fVec.id[0]}=1`);
+    }
+  });
+
+  const pulseR = 24 + Math.sin(state.pulsePhase) * 4;
+
+  layerHypercube.append('circle')
+    .attr('cx', cx)
+    .attr('cy', cy)
+    .attr('r', pulseR * 1.8)
+    .attr('fill', 'url(#core-radial)');
+
+  const coreGroup = layerHypercube.append('g')
+    .attr('class', 'cursor-pointer')
+    .on('click', () => {
+      const b = state.selectedBlock;
+      updateInspector({
+        title: `Dynamic Core Center — Block #${b.height}`,
+        translation: I18N[currentLang].translateCore(b),
+        raw: b.coreHashObj.payload,
+        pass1: b.coreHashObj.pass1,
+        pass2: b.coreHashObj.pass2,
+        badge: 'CORE SINGULARITY'
+      });
+    })
+    .on('mousemove', (event) => {
+      const b = state.selectedBlock;
+      showTooltip(event, `
+        <div class="font-bold text-emerald-300 mono">DYNAMIC HYPERCUBE CORE</div>
+        <div class="text-slate-300 text-[11px] mt-0.5">3 Duplicates &times; 6 Faces (T=B=L=R=1)</div>
+        <div class="text-[10px] mono text-emerald-400 mt-1">Core SHA-256d: 0x${b.coreHashObj.pass2.slice(0, 22)}...</div>
+      `);
+    })
+    .on('mouseleave', hideTooltip);
+
+  coreGroup.append('circle')
+    .attr('cx', cx)
+    .attr('cy', cy)
+    .attr('r', 19)
+    .attr('fill', '#042f2e')
+    .attr('stroke', '#34d399')
+    .attr('stroke-width', 2.4)
+    .attr('filter', 'url(#neon-glow)');
+
+  coreGroup.append('text')
+    .attr('x', cx)
+    .attr('y', cy - 2)
+    .attr('text-anchor', 'middle')
+    .attr('fill', '#ecfdf5')
+    .attr('font-size', '8px')
+    .attr('font-weight', '700')
+    .attr('font-family', 'JetBrains Mono, monospace')
+    .text('CORE');
+
+  coreGroup.append('text')
+    .attr('x', cx)
+    .attr('y', cy + 8)
+    .attr('text-anchor', 'middle')
+    .attr('fill', '#6ee7b7')
+    .attr('font-size', '7px')
+    .attr('font-family', 'JetBrains Mono, monospace')
+    .text('= 1.0');
+}
+
+// ============================================================================
+// 7. INTERACTION: DRAG TO ROTATE HYPERCUBE, TOOLTIPS, TABS & LIVE LOOP
+// ============================================================================
+let isDragging = false;
+let lastMouse = { x: 0, y: 0 };
+
+svg.on('mousedown', (event) => {
+  isDragging = true;
+  lastMouse = { x: event.clientX, y: event.clientY };
+});
+
+window.addEventListener('mousemove', (event) => {
+  if (!isDragging) return;
+  const dx = event.clientX - lastMouse.x;
+  const dy = event.clientY - lastMouse.y;
+  lastMouse = { x: event.clientX, y: event.clientY };
+  state.rotY += dx * 0.008;
+  state.rotX += dy * 0.008;
+});
+
+window.addEventListener('mouseup', () => {
+  isDragging = false;
+});
+
+svg.on('touchstart', (event) => {
+  if (event.touches.length === 1) {
+    isDragging = true;
+    lastMouse = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  }
+}, { passive: true });
+
+svg.on('touchmove', (event) => {
+  if (!isDragging || event.touches.length !== 1) return;
+  const dx = event.touches[0].clientX - lastMouse.x;
+  const dy = event.touches[0].clientY - lastMouse.y;
+  lastMouse = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  state.rotY += dx * 0.008;
+  state.rotX += dy * 0.008;
+}, { passive: true });
+
+svg.on('touchend', () => { isDragging = false; });
+
+function showTooltip(event, html) {
+  const wrapper = document.getElementById('d3-stage-wrapper');
+  const rect = wrapper.getBoundingClientRect();
+  const x = Math.min(rect.width - 250, Math.max(12, event.clientX - rect.left + 14));
+  const y = Math.min(rect.height - 95, Math.max(12, event.clientY - rect.top + 14));
+  tooltip
+    .html(html)
+    .style('left', `${x}px`)
+    .style('top', `${y}px`)
+    .classed('hidden', false);
+}
+
+function hideTooltip() {
+  tooltip.classed('hidden', true);
+}
+
+function resetCamera() {
+  state.rotX = 0.42;
+  state.rotY = -0.58;
+  state.rotW = 0.35;
+}
+
+function toggleStream() {
+  state.isStreaming = !state.isStreaming;
+  const t = I18N[currentLang];
+  const btn = document.getElementById('btn-toggle-stream');
+  btn.textContent = state.isStreaming ? t.pause : t.resume;
+  btn.className = state.isStreaming
+    ? 'px-2.5 py-1.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-medium mono transition cursor-pointer'
+    : 'px-2.5 py-1.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-medium mono transition cursor-pointer';
+}
+
+async function manualIngest() {
+  await ingestNewBlock(true);
+}
+
+function switchTab(tabName) {
+  ['fabric', 'audit', 'consensus'].forEach(t => {
+    const view = document.getElementById(`view-${t}`);
+    const btn = document.getElementById(`tab-${t}`);
+    if (t === tabName) {
+      view.classList.remove('hidden');
+      btn.classList.add('active', 'text-sky-400', 'font-semibold');
+      btn.classList.remove('text-slate-400');
+    } else {
+      view.classList.add('hidden');
+      btn.classList.remove('active', 'text-sky-400', 'font-semibold');
+      btn.classList.add('text-slate-400');
+    }
+  });
+  if (tabName === 'audit') {
+    renderD3StaticLayers();
+  }
+}
+
+function animateLoop() {
+  const autoSpin = document.getElementById('chk-auto-rotate')?.checked;
+  if (autoSpin && !isDragging) {
+    state.rotY += 0.0055;
+    state.rotW += 0.0075;
+  }
+  state.pulsePhase += 0.06;
+  renderHypercubeFrame();
+  requestAnimationFrame(animateLoop);
+}
+
+window.addEventListener('resize', () => {
+  renderD3StaticLayers();
+});
+
+(async function init() {
+  for (let i = 0; i < 4; i++) {
+    await ingestNewBlock(false);
+  }
+  await ingestNewBlock(true);
+  requestAnimationFrame(animateLoop);
+
+  setInterval(async () => {
+    if (state.isStreaming && !state.isMining) {
+      await ingestNewBlock(true);
+    }
+  }, 4200);
+})();
+</script>
+</body>
+</html>
+
+

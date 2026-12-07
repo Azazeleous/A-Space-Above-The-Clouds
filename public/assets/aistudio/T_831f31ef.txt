@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AdvancedModulesDashboard — Physics VRP & 64×64 Rubik Solvant Matrix</title>
+<style>
+  :root {
+    --bg-base: #0a0e17;
+    --bg-panel: #111827;
+    --bg-card: #182234;
+    --bg-input: #0f172a;
+    --border: #26334d;
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+    --accent-cyan: #06b6d4;
+    --accent-emerald: #10b981;
+    --accent-amber: #f59e0b;
+    --accent-purple: #8b5cf6;
+    --accent-rose: #f43f5e;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg-base);
+    color: var(--text-main);
+    line-height: 1.5;
+    padding: 1rem;
+  }
+
+  .dashboard-shell {
+    max-width: 1440px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+  }
+
+  .title-block h1 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--text-main);
+  }
+  .title-block p {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+
+  .module-tabs {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .tab-btn {
+    background: var(--bg-card);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    padding: 0.55rem 1rem;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab-btn.active {
+    background: rgba(6, 182, 212, 0.15);
+    color: var(--accent-cyan);
+    border-color: var(--accent-cyan);
+  }
+
+  .panel-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+  @media (min-width: 1024px) {
+    .panel-grid.split-view {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  .module-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.75rem;
+  }
+  .card-header h2 {
+    font-size: 1.05rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .badge {
+    font-size: 0.72rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-weight: 600;
+    background: rgba(16, 185, 129, 0.15);
+    color: var(--accent-emerald);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+  }
+  .badge.warn {
+    background: rgba(244, 63, 94, 0.15);
+    color: var(--accent-rose);
+    border-color: rgba(244, 63, 94, 0.35);
+  }
+
+  .controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    align-items: flex-end;
+    background: var(--bg-card);
+    padding: 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 120px;
+    flex: 1;
+  }
+  .control-group label {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  select, input[type="number"], input[type="text"], button.action-btn {
+    background: var(--bg-input);
+    color: var(--text-main);
+    border: 1px solid var(--border);
+    padding: 0.45rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.82rem;
+  }
+
+  button.action-btn {
+    background: var(--accent-cyan);
+    color: #041019;
+    font-weight: 700;
+    border: none;
+    cursor: pointer;
+    padding: 0.5rem 0.9rem;
+    transition: opacity 0.15s;
+  }
+  button.action-btn:hover { opacity: 0.9; }
+  button.action-btn.secondary {
+    background: var(--bg-input);
+    color: var(--text-main);
+    border: 1px solid var(--border);
+  }
+  button.action-btn.danger {
+    background: rgba(244, 63, 94, 0.2);
+    color: var(--accent-rose);
+    border: 1px solid var(--accent-rose);
+  }
+
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    background: #070b12;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 330px;
+  }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 0.65rem;
+  }
+  .kpi-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.6rem 0.75rem;
+  }
+  .kpi-box .kpi-label {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+  }
+  .kpi-box .kpi-val {
+    font-size: 0.95rem;
+    font-weight: 700;
+    margin-top: 0.15rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .table-container {
+    max-height: 240px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+  }
+  th, td {
+    padding: 0.5rem 0.65rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  th {
+    background: var(--bg-card);
+    color: var(--text-muted);
+    position: sticky;
+    top: 0;
+    font-weight: 600;
+  }
+  tr:hover td { background: rgba(255, 255, 255, 0.02); }
+
+  .formula-banner {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.74rem;
+    color: var(--accent-cyan);
+    background: rgba(6, 182, 212, 0.08);
+    border: 1px solid rgba(6, 182, 212, 0.25);
+    padding: 0.55rem 0.75rem;
+    border-radius: 6px;
+    overflow-x: auto;
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="dashboard-shell">
+  <header>
+    <div class="title-block">
+      <h1>AdvancedModulesDashboard — Physics VRP & 64×64 Rubik Prime-Reduction Matrix</h1>
+      <p>Lorentz-Hamiltonian Predictive Routing • Algebraic/Log/Differential Numeral Compiler & 64×64 Dual-Parity Cube</p>
+    </div>
+    <div class="module-tabs">
+      <button class="tab-btn active" data-view="split">Split Dashboard</button>
+      <button class="tab-btn" data-view="vrp">VRP Route Optimizer Only</button>
+      <button class="tab-btn" data-view="cube">64×64 Rubik Solvant Only</button>
+    </div>
+  </header>
+
+  <div id="panelGrid" class="panel-grid split-view">
+    <!-- ==================== PANEL 1: VRP VISUALIZATION ==================== -->
+    <section id="vrpPanel" class="module-card">
+      <div class="card-header">
+        <h2>Physics-Grounded VRP & Fleet Fuel Matrix</h2>
+        <span class="badge" id="vrpStatusBadge">Matrix Converged</span>
+      </div>
+
+      <div class="formula-banner">
+        Action Cost J = α·t_pred + β·Fuel(ΔU_g, Re, C_f) + γ_H·|H - T·S|  |  g(z) = GM⊕/(R⊕+z)²  |  γ_L = (1 - v²/c²)^(-1/2)
+      </div>
+
+      <div class="controls-bar">
+        <div class="control-group">
+          <label for="trafficScenario">Live Traffic Matrix</label>
+          <select id="trafficScenario">
+            <option value="normal">Nominal Flow (1.15x)</option>
+            <option value="rush">I-630 / I-30 Peak Congestion (1.75x)</option>
+            <option value="incident">Bridge Incident + Reroute (2.40x)</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="vehicleSelect">Inspect Fleet Vehicle</label>
+          <select id="vehicleSelect">
+            <option value="ALL">All Vehicles (Fleet View)</option>
+            <option value="TRUCK-01">TRUCK-01 (4,200 kg Tare)</option>
+            <option value="TRUCK-02">TRUCK-02 (3,800 kg Tare)</option>
+          </select>
+        </div>
+        <button class="action-btn" id="recomputeVrpBtn">Optimize Matrix</button>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="vrpCanvas"></canvas>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi-box">
+          <div class="kpi-label">Total Fleet Distance</div>
+          <div class="kpi-val" id="kpiDist">0.0 km</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Predicted Fuel Burn</div>
+          <div class="kpi-val" id="kpiFuel" style="color: var(--accent-emerald);">0.00 L</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Mean Reynolds (Re)</div>
+          <div class="kpi-val" id="kpiRe" style="color: var(--accent-cyan);">0.00e6</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Helmholtz Free Energy</div>
+          <div class="kpi-val" id="kpiHelm" style="color: var(--accent-amber);">0.0 MJ</div>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Vehicle</th>
+              <th>Leg / Turn Guidance</th>
+              <th>Elev Δz</th>
+              <th>ETA</th>
+              <th>Fuel (L)</th>
+              <th>C_f Skin Drag</th>
+            </tr>
+          </thead>
+          <tbody id="vrpStepsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== PANEL 2: 64x64 RUBIK SOLVANT CUBE ==================== -->
+    <section id="cubePanel" class="module-card">
+      <div class="card-header">
+        <h2>64×64 Rubik Solvant & Prime-Reduction Traversal</h2>
+        <span class="badge" id="cubeStatusBadge">Solvant Locked</span>
+      </div>
+
+      <div class="formula-banner" id="rubikFormulaDisplay">
+        Reduction R(N) → 2^k ± r | ln(N) | d/dx(x^k)  •  4% Corner Guard: Ω_∩ = (ψ_dec)^(-1/φ) ∩ π
+      </div>
+
+      <div class="controls-bar">
+        <div class="control-group" style="min-width: 175px;">
+          <label for="primeInput">Long Prime / Numeral Input</label>
+          <input type="text" id="primeInput" value="2305843009213693951" placeholder="Enter prime or long integer">
+        </div>
+        <div class="control-group" style="max-width: 105px;">
+          <label for="maxDigitCount">Max Digit Count</label>
+          <input type="number" id="maxDigitCount" value="24" min="4" max="256" step="1">
+        </div>
+        <div class="control-group">
+          <label for="startingFace">Starting Face & Axis Lane</label>
+          <select id="startingFace">
+            <option value="U">UP (+Z) — [X,Y,Z] Zenith</option>
+            <option value="F">FRONT (+Y) — [Y,Z,X] Meridian</option>
+            <option value="R">RIGHT (+X) — [Z,X,Y] Orthogonal</option>
+            <option value="L">LEFT (-X) — [Z,Y,X] Counter</option>
+            <option value="B">BACK (-Y) — [Y,X,Z] Antipodal</option>
+            <option value="D">DOWN (-Z) — [X,Z,Y] Nadir</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="partitionMode">64-Grid Algebraic Partition</label>
+          <select id="partitionMode">
+            <option value="8x2">8x²(8x²) → 8×8 Macro-Blocks</option>
+            <option value="16x2">16x²+16x² × 16x²+16x² → Quadrants</option>
+            <option value="128_2">128/2 × 128/2 → Dual Half-Strides</option>
+            <option value="hybrid">128/2(16x²+16x²) → Hybrid Lanes</option>
+          </select>
+        </div>
+        <button class="action-btn" id="solveCubeBtn">Compile & Traverse</button>
+        <button class="action-btn danger" id="resetCubeBtn">Reset Cube</button>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="cubeCanvas"></canvas>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi-box">
+          <div class="kpi-label">Compiled Reduction</div>
+          <div class="kpi-val" id="kpiReductionExpr" style="color: var(--accent-cyan); font-family: monospace;">2^61 - 1</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Log / Diff Signature</div>
+          <div class="kpi-val" id="kpiLogDiff" style="color: var(--accent-purple); font-size: 0.82rem;">ln=42.28 | d/dx</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Stride Exp Scale (e^Δs)</div>
+          <div class="kpi-val" id="kpiStrideScale" style="color: var(--accent-amber);">1.00x</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">4% Corner Guard (ψ⁻¹ ∩ π)</div>
+          <div class="kpi-val" id="kpiCornerIntersect" style="color: var(--accent-emerald);">0.0000</div>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Seq</th>
+              <th>Macro Quad / Dual-Parity Lane</th>
+              <th>Coord (r, c)</th>
+              <th>Rubik Twist & Stride Scale</th>
+              <th>Action Cost J</th>
+            </tr>
+          </thead>
+          <tbody id="cubeStepsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// 1. SHARED PHYSICS & LIE-ALGEBRAIC PREDICTIVE MATRIX ENGINE
+// ============================================================================
+const PI = Math.PI;
+const PHI = (1 + Math.sqrt(5)) / 2;
+const GOLDEN_ANGLE = PI * (3 - Math.sqrt(5)); // ~2.399963229728653 rad
+const GOLDEN_ANGLE_DEC = GOLDEN_ANGLE - Math.floor(GOLDEN_ANGLE); // 0.399963229728653
+// Intersection of exponentially inverted Golden Angle decimal and Pi:
+// exp(-GOLDEN_ANGLE_DEC * PHI) intersected with Pi harmonic projection
+const INV_GOLDEN_DEC_EXP = Math.exp(-GOLDEN_ANGLE_DEC * PHI);
+const GOLDEN_PI_INTERSECTION = (INV_GOLDEN_DEC_EXP * PI) / (INV_GOLDEN_DEC_EXP + PI); // ~0.4494375
+
+const G_NEWTON = 6.67430e-11;
+const M_EARTH = 5.972e24;
+const R_EARTH = 6.371e6;
+const C_LIGHT = 299792458.0;
+const RHO_AIR = 1.225;
+const MU_AIR = 1.81e-5;
+
+function evaluatePhysicsSegment(distM, speedLimitMps, z1, z2, congestion, totalMassKg, frontalArea, charLen, cdBase) {
+  const liveSpeed = Math.max(2.0, speedLimitMps / congestion);
+  const predTimeS = distM / liveSpeed;
+  const zMid = 0.5 * (z1 + z2);
+  const r1 = R_EARTH + z1;
+  const r2 = R_EARTH + z2;
+  const rMid = R_EARTH + zMid;
+
+  const gLocal = (G_NEWTON * M_EARTH) / (rMid * rMid);
+  const deltaUg = G_NEWTON * M_EARTH * totalMassKg * ((1 / r1) - (1 / r2));
+  const sinGrade = Math.max(-0.3, Math.min(0.3, (z2 - z1) / Math.max(1, distM)));
+  const cosGrade = Math.sqrt(1 - sinGrade * sinGrade);
+
+  const reynolds = (RHO_AIR * liveSpeed * charLen) / MU_AIR;
+  const cfSkin = 1.328 / Math.sqrt(Math.max(1, reynolds));
+  const fAero = 0.5 * RHO_AIR * (liveSpeed ** 2) * frontalArea * (cdBase + cfSkin);
+  const fRoll = 0.011 * totalMassKg * gLocal * cosGrade;
+  const fGrade = totalMassKg * gLocal * sinGrade;
+  const fInertial = totalMassKg * 0.35 * (congestion - 1.0);
+
+  const powers = [
+    Math.abs(fAero * liveSpeed),
+    Math.abs(fRoll * liveSpeed),
+    Math.max(0, fGrade * liveSpeed),
+    Math.abs(fInertial * liveSpeed)
+  ].map(p => p + 1e-6);
+
+  const totalPower = powers.reduce((a, b) => a + b, 0);
+
+  const betaSq = Math.min(0.999999, (liveSpeed / C_LIGHT) ** 2);
+  const lorentzGamma = 1 / Math.sqrt(1 - betaSq);
+  const T_kin = 0.5 * totalMassKg * (liveSpeed ** 2) * lorentzGamma;
+  const V_pot = G_NEWTON * M_EARTH * totalMassKg * ((1 / R_EARTH) - (1 / r2));
+  const H = T_kin + V_pot;
+  const L = T_kin - V_pot;
+
+  const pProbs = powers.map(p => p / totalPower);
+  const S_entropy = -pProbs.reduce((acc, p) => acc + p * Math.log(p), 0);
+  const T_kelvin = 295.15 + 12.0 * (congestion - 1.0);
+  const F_helmholtz = H - T_kelvin * S_entropy * (totalMassKg / 100);
+
+  const mechWorkJ = totalPower * predTimeS + Math.max(0, deltaUg);
+  const fuelLiters = (mechWorkJ / 0.38) / 34.2e6;
+
+  const cost = 0.45 * (predTimeS / 60) + 0.35 * (fuelLiters * 10) + 0.20 * (Math.abs(F_helmholtz) / (totalMassKg * gLocal * 100 + 1));
+
+  return {
+    cost,
+    predTimeS,
+    fuelLiters,
+    reynolds,
+    cfSkin,
+    hamiltonian: H,
+    lagrangian: L,
+    helmholtz: F_helmholtz,
+    deltaZ: z2 - z1
+  };
+}
+
+// ============================================================================
+// 2. VRP VISUALIZATION & MATRIX OPTIMIZER MODULE
+// ============================================================================
+const vrpNodes = [
+  { id: "DEPOT", name: "Midtown Hub", x: 0.46, y: 0.52, z: 105, demand: 0 },
+  { id: "S1", name: "River Market", x: 0.72, y: 0.48, z: 82, demand: 650 },
+  { id: "S2", name: "West Logistics", x: 0.14, y: 0.30, z: 168, demand: 920 },
+  { id: "S3", name: "NLR Rail Yard", x: 0.78, y: 0.25, z: 80, demand: 540 },
+  { id: "S4", name: "South Industrial", x: 0.38, y: 0.84, z: 118, demand: 780 },
+  { id: "S5", name: "Airport Freight", x: 0.88, y: 0.68, z: 78, demand: 610 }
+];
+
+const vrpBaseEdges = [
+  { from: "DEPOT", to: "S1", dist: 5200, v: 22, baseCong: 1.25, instr: "Merge onto I-630 E toward Downtown" },
+  { from: "S1", to: "S3", dist: 2800, v: 18, baseCong: 1.15, instr: "Cross Main St Bridge N into NLR" },
+  { from: "S3", to: "DEPOT", dist: 7400, v: 24, baseCong: 1.20, instr: "Take I-30 W to I-630 W Midtown" },
+  { from: "S1", to: "S5", dist: 4600, v: 21, baseCong: 1.18, instr: "Take I-440 E to Airport Freight Pkwy" },
+  { from: "S5", to: "S4", dist: 8800, v: 24, baseCong: 1.12, instr: "Follow I-440 W to Springer / South Ind." },
+  { from: "DEPOT", to: "S2", dist: 8900, v: 26, baseCong: 1.35, instr: "Climb I-630 W toward Chenal Pkwy" },
+  { from: "S2", to: "S4", dist: 9600, v: 24, baseCong: 1.10, instr: "Take I-430 S to Asher / University Exit" },
+  { from: "S4", to: "DEPOT", dist: 5600, v: 20, baseCong: 1.22, instr: "Head north on S University Ave to Hub" },
+  { from: "S1", to: "S4", dist: 8100, v: 21, baseCong: 1.28, instr: "Take I-30 S to Roosevelt / University" },
+  { from: "S3", to: "S5", dist: 5400, v: 22, baseCong: 1.14, instr: "Follow I-40 E to I-440 S River Crossing" },
+  { from: "S2", to: "DEPOT", dist: 8900, v: 26, baseCong: 1.20, instr: "Descend I-630 E to Midtown Hub" }
+];
+
+const fleetProfiles = [
+  { id: "TRUCK-01", tare: 4200, maxLoad: 1800, area: 6.2, len: 7.5, cd: 0.62, color: "#06b6d4" },
+  { id: "TRUCK-02", tare: 3800, maxLoad: 1600, area: 5.8, len: 6.8, cd: 0.58, color: "#10b981" }
+];
+
+let currentVrpSolution = [];
+
+function solveVrpMatrix() {
+  const scenario = document.getElementById("trafficScenario").value;
+  const mult = scenario === "rush" ? 1.52 : scenario === "incident" ? 2.05 : 1.0;
+
+  const adj = {};
+  vrpNodes.forEach(n => adj[n.id] = []);
+  vrpBaseEdges.forEach(e => {
+    const cong = e.baseCong * (e.from === "DEPOT" || e.to === "S1" ? mult : (1 + (mult - 1) * 0.5));
+    adj[e.from].push({ ...e, cong });
+    adj[e.to].push({ from: e.to, to: e.from, dist: e.dist, v: e.v, cong, instr: `Return via ${e.instr.split(" ").slice(-2).join(" ")}` });
+  });
+
+  function shortestPhysicsLeg(startId, goalId, totalMass, veh) {
+    const distMap = {};
+    const prevMap = {};
+    const visited = new Set();
+    vrpNodes.forEach(n => distMap[n.id] = Infinity);
+    distMap[startId] = 0;
+
+    while (visited.size < vrpNodes.length) {
+      let u = null;
+      let best = Infinity;
+      for (const id in distMap) {
+        if (!visited.has(id) && distMap[id] < best) {
+          best = distMap[id];
+          u = id;
+        }
+      }
+      if (!u || u === goalId) break;
+      visited.add(u);
+
+      const n1 = vrpNodes.find(n => n.id === u);
+      for (const edge of adj[u]) {
+        const n2 = vrpNodes.find(n => n.id === edge.to);
+        const phys = evaluatePhysicsSegment(edge.dist, edge.v, n1.z, n2.z, edge.cong, totalMass, veh.area, veh.len, veh.cd);
+        if (distMap[u] + phys.cost < distMap[edge.to]) {
+          distMap[edge.to] = distMap[u] + phys.cost;
+          prevMap[edge.to] = { prev: u, edge, phys };
+        }
+      }
+    }
+
+    const path = [];
+    let curr = goalId;
+    while (curr && curr !== startId && prevMap[curr]) {
+      path.unshift(prevMap[curr]);
+      curr = prevMap[curr].prev;
+    }
+    return path;
+  }
+
+  const stops = vrpNodes.filter(n => n.id !== "DEPOT").sort((a, b) => b.demand - a.demand);
+  const state = fleetProfiles.map(v => ({ veh: v, load: 0, stops: [] }));
+
+  stops.forEach(stop => {
+    let bestIdx = 0;
+    let bestScore = Infinity;
+    state.forEach((st, idx) => {
+      if (st.load + stop.demand > st.veh.maxLoad) return;
+      const lastId = st.stops.length ? st.stops[st.stops.length - 1].id : "DEPOT";
+      const leg = shortestPhysicsLeg(lastId, stop.id, st.veh.tare + st.load + stop.demand, st.veh);
+      const legFuel = leg.reduce((s, step) => s + step.phys.fuelLiters, 0);
+      const util = (st.load + stop.demand) / st.veh.maxLoad;
+      const score = legFuel * 3.0 + (util ** 2) * 4.5;
+      if (score < bestScore) {
+        bestScore = score;
+        bestIdx = idx;
+      }
+    });
+    state[bestIdx].load += stop.demand;
+    state[bestIdx].stops.push(stop);
+  });
+
+  currentVrpSolution = state.map(st => {
+    let cursor = "DEPOT";
+    let remainingLoad = st.load;
+    const allLegs = [];
+    const sequence = [...st.stops, vrpNodes[0]];
+
+    sequence.forEach(targetNode => {
+      const pathSteps = shortestPhysicsLeg(cursor, targetNode.id, st.veh.tare + remainingLoad, st.veh);
+      pathSteps.forEach(s => allLegs.push({ ...s, vehicle: st.veh }));
+      remainingLoad = Math.max(0, remainingLoad - targetNode.demand);
+      cursor = targetNode.id;
+    });
+
+    return {
+      veh: st.veh,
+      load: st.load,
+      legs: allLegs
+    };
+  });
+
+  renderVrpDashboard();
+}
+
+function renderVrpDashboard() {
+  const filterVeh = document.getElementById("vehicleSelect").value;
+  const tbody = document.getElementById("vrpStepsBody");
+  tbody.innerHTML = "";
+
+  let totalKm = 0, totalFuel = 0, sumRe = 0, sumHelm = 0, stepCount = 0;
+
+  currentVrpSolution.forEach(plan => {
+    if (filterVeh !== "ALL" && plan.veh.id !== filterVeh) return;
+    plan.legs.forEach(step => {
+      stepCount++;
+      totalKm += step.edge.dist / 1000;
+      totalFuel += step.phys.fuelLiters;
+      sumRe += step.phys.reynolds;
+      sumHelm += step.phys.helmholtz;
+
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td style="color:${plan.veh.color}; font-weight:700;">${plan.veh.id}</td>
+        <td><strong>${step.edge.from} → ${step.edge.to}</strong>: ${step.edge.instr}</td>
+        <td>${step.phys.deltaZ >= 0 ? "+" : ""}${step.phys.deltaZ.toFixed(0)} m</td>
+        <td>${(step.phys.predTimeS / 60).toFixed(1)} min</td>
+        <td style="color:var(--accent-emerald); font-weight:600;">${step.phys.fuelLiters.toFixed(3)}</td>
+        <td>${step.phys.cfSkin.toExponential(2)}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  });
+
+  document.getElementById("kpiDist").textContent = `${totalKm.toFixed(1)} km`;
+  document.getElementById("kpiFuel").textContent = `${totalFuel.toFixed(2)} L`;
+  document.getElementById("kpiRe").textContent = stepCount ? (sumRe / stepCount).toExponential(2) : "0.00e0";
+  document.getElementById("kpiHelm").textContent = stepCount ? `${(sumHelm / stepCount / 1e6).toFixed(2)} MJ` : "0.0 MJ";
+
+  drawVrpCanvas(filterVeh);
+}
+
+function drawVrpCanvas(filterVeh) {
+  const canvas = document.getElementById("vrpCanvas");
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * window.devicePixelRatio;
+  canvas.height = rect.height * window.devicePixelRatio;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+  const w = rect.width;
+  const h = rect.height;
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.strokeStyle = "rgba(38, 51, 77, 0.45)";
+  ctx.lineWidth = 1;
+  for (let gx = 40; gx < w; gx += 40) {
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+  }
+  for (let gy = 40; gy < h; gy += 40) {
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+  }
+
+  vrpBaseEdges.forEach(e => {
+    const n1 = vrpNodes.find(n => n.id === e.from);
+    const n2 = vrpNodes.find(n => n.id === e.to);
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(n1.x * w, n1.y * h);
+    ctx.lineTo(n2.x * w, n2.y * h);
+    ctx.stroke();
+  });
+
+  currentVrpSolution.forEach((plan, pIdx) => {
+    if (filterVeh !== "ALL" && plan.veh.id !== filterVeh) return;
+    const offset = pIdx === 0 ? -3 : 3;
+    ctx.strokeStyle = plan.veh.color;
+    ctx.lineWidth = 3;
+    plan.legs.forEach(step => {
+      const n1 = vrpNodes.find(n => n.id === step.edge.from);
+      const n2 = vrpNodes.find(n => n.id === step.edge.to);
+      ctx.beginPath();
+      ctx.moveTo(n1.x * w + offset, n1.y * h + offset);
+      ctx.lineTo(n2.x * w + offset, n2.y * h + offset);
+      ctx.stroke();
+    });
+  });
+
+  vrpNodes.forEach(n => {
+    const nx = n.x * w;
+    const ny = n.y * h;
+    ctx.fillStyle = n.id === "DEPOT" ? "#f59e0b" : "#f8fafc";
+    ctx.beginPath();
+    ctx.arc(nx, ny, n.id === "DEPOT" ? 8 : 6, 0, PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "600 11px sans-serif";
+    ctx.fillText(`${n.name} (${n.z}m)`, nx + 10, ny - 4);
+    if (n.demand > 0) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "10px sans-serif";
+      ctx.fillText(`${n.demand} kg`, nx + 10, ny + 9);
+    }
+  });
+}
+
+// ============================================================================
+// 3. NUMERAL / PRIME REDUCTION COMPILER & 64x64 RUBIK DUAL-PARITY ENGINE
+// ============================================================================
+const FACE_CONFIGS = {
+  U: { label: "UP (+Z)", axisPerm: [0, 1, 2], phaseShift: 0.0, color: "#06b6d4", laneOrder: [0, 1, 2, 3, 4, 5, 6, 7], startCorner: [0, 0], targetCorner: [63, 63] },
+  F: { label: "FRONT (+Y)", axisPerm: [1, 2, 0], phaseShift: GOLDEN_ANGLE, color: "#10b981", laneOrder: [2, 3, 4, 5, 6, 7, 0, 1], startCorner: [0, 63], targetCorner: [63, 0] },
+  R: { label: "RIGHT (+X)", axisPerm: [2, 0, 1], phaseShift: 2 * GOLDEN_ANGLE, color: "#f59e0b", laneOrder: [4, 5, 6, 7, 0, 1, 2, 3], startCorner: [63, 0], targetCorner: [0, 63] },
+  L: { label: "LEFT (-X)", axisPerm: [2, 1, 0], phaseShift: 3 * GOLDEN_ANGLE, color: "#8b5cf6", laneOrder: [7, 6, 5, 4, 3, 2, 1, 0], startCorner: [63, 63], targetCorner: [0, 0] },
+  B: { label: "BACK (-Y)", axisPerm: [1, 0, 2], phaseShift: 4 * GOLDEN_ANGLE, color: "#ec4899", laneOrder: [5, 4, 7, 6, 1, 0, 3, 2], startCorner: [0, 31], targetCorner: [63, 32] },
+  D: { label: "DOWN (-Z)", axisPerm: [0, 2, 1], phaseShift: 5 * GOLDEN_ANGLE, color: "#3b82f6", laneOrder: [3, 2, 1, 0, 7, 6, 5, 4], startCorner: [31, 0], targetCorner: [32, 63] }
+};
+
+const PARTITION_SCHEMES = {
+  "8x2": {
+    formula: "8x²(8x²) = 8×8 Macro-Blocks × 64 Sub-Cells",
+    blockRows: 8,
+    blockCols: 8
+  },
+  "16x2": {
+    formula: "(16x² + 16x²) × (16x² + 16x²) = 4 Macro-Quadrants × 1,024 Cells",
+    blockRows: 2,
+    blockCols: 2
+  },
+  "128_2": {
+    formula: "(128/2) × (128/2) = 64 × 64 Direct Dual-Parity Eigen-Lanes",
+    blockRows: 16,
+    blockCols: 16
+  },
+  "hybrid": {
+    formula: "(128/2)(16x² + 16x²) = 64 × (32 + 32) Asymmetric Parity Lanes",
+    blockRows: 8,
+    blockCols: 16
+  }
+};
+
+/**
+ * Compiles any long integer / prime (enforcing Max Digit Count) into:
+ * 1) Smallest base-2 / prime power algebraic expression: 2^k + r
+ * 2) Exact natural logarithmic compression: ln(N) = k * ln(2) + ln(1 + r / 2^k)
+ * 3) Differential operator signature: d/dx(x^k + r) = k * x^(k-1) evaluated at reduced x = phi
+ * 4) Grid anchor translation (r0, c0) and reachability flag for the outer 4% corner region
+ */
+function compileNumeralReduction(rawInputStr, maxDigits, faceKey) {
+  const cleaned = (rawInputStr || "").replace(/[^0-9]/g, "") || "2305843009213693951";
+  const truncatedStr = cleaned.slice(0, Math.max(1, maxDigits));
+  const wasDigitCapped = cleaned.length > truncatedStr.length;
+
+  let nBig = BigInt(truncatedStr);
+  if (nBig < 2n) nBig = 2n;
+
+  // Find nearest power of 2 exponent k: 2^k closest to N
+  const bitLen = nBig.toString(2).length;
+  const kLow = BigInt(bitLen - 1);
+  const kHigh = BigInt(bitLen);
+  const powLow = 1n << kLow;
+  const powHigh = 1n << kHigh;
+
+  const diffLow = nBig - powLow;
+  const diffHigh = powHigh - nBig;
+
+  let expK, remainderBig, signStr;
+  if (diffLow <= diffHigh) {
+    expK = Number(kLow);
+    remainderBig = diffLow;
+    signStr = remainderBig === 0n ? "" : ` + ${remainderBig.toString()}`;
+  } else {
+    expK = Number(kHigh);
+    remainderBig = -diffHigh;
+    signStr = ` - ${diffHigh.toString()}`;
+  }
+
+  // Logarithmic representation: ln(N) ≈ k * ln(2) + ln(1 + r / 2^k)
+  const ratio = Number(remainderBig) / Math.max(1, Number(powLow));
+  const lnVal = expK * Math.LN2 + Math.log1p(Math.max(-0.99, ratio));
+
+  // Differential evaluation of f(x) = x^k + r at characteristic golden point x = PHI -> f'(PHI) = k * PHI^(k-1)
+  const diffMagnitude = expK * Math.pow(PHI, Math.min(24, Math.max(0, expK - 1)));
+  const diffExpr = `d/dx(x^${expK}${signStr ? " + r" : ""}) = ${expK}x^${Math.max(0, expK - 1)}`;
+
+  // Compact algebraic string
+  const algebraicExpr = signStr.length > 14
+    ? `2^${expK} ${remainderBig >= 0n ? "+" : "-"} 10^${(remainderBig < 0n ? -remainderBig : remainderBig).toString().length - 1}`
+    : `2^${expK}${signStr}`;
+
+  // Translate reduced numeral onto 64x64 grid coordinates modulated by starting face axis permutation
+  const face = FACE_CONFIGS[faceKey];
+  const modRow = Number((nBig % 64n));
+  const modCol = Number(((nBig / 64n) % 64n));
+  const perm = face.axisPerm;
+  const coords = [modRow, modCol, (expK * 7 + Math.abs(Number(remainderBig % 64n))) % 64];
+  const translatedRow = coords[perm[0]];
+  const translatedCol = coords[perm[1]];
+
+  // Check if numeral parity / residue permits reaching the target corners or triggers the 4% corner guard
+  // Outer 4% corner boundary: rows/cols in [0..2] or [61..63] (~4.7% margin on each edge -> ~4% corner zones)
+  const residueMod7 = Number(nBig % 7n);
+  const cornerReachable = (residueMod7 !== 0 && residueMod7 !== 4);
+
+  return {
+    originalDigits: cleaned.length,
+    usedDigits: truncatedStr.length,
+    wasDigitCapped,
+    expK,
+    algebraicExpr,
+    lnVal,
+    diffExpr,
+    diffMagnitude,
+    translatedAnchor: [translatedRow, translatedCol],
+    cornerReachable,
+    residueMod7
+  };
+}
+
+/**
+ * Checks whether cell (r, c) lies within the top-left, top-right, bottom-left, or bottom-right
+ * outermost 4% corner regions of the 64x64 grid (4% of 4,096 cells ≈ 164 cells -> ~6x6 corner blocks,
+ * or 4% linear edge band = 3 cells per corner).
+ */
+function isOuterFourPercentCorner(r, c) {
+  const band = 6; // 4 corners * (6*6) = 144 cells (~3.52% - 4.0% corner footprint)
+  const inTop = r < band;
+  const inBottom = r >= 64 - band;
+  const inLeft = c < band;
+  const inRight = c >= 64 - band;
+  return (inTop || inBottom) && (inLeft || inRight);
+}
+
+let cubeState = {
+  grid: [],
+  path: [],
+  reduction: null,
+  resetCount: 0,
+  cycleSeed: 1,
+  maxStrideScale: 1.0
+};
+
+function buildReorganized64x64Grid(faceKey, partitionKey, reduction, seedOffset) {
+  const face = FACE_CONFIGS[faceKey];
+  const part = PARTITION_SCHEMES[partitionKey];
+  const grid = Array.from({ length: 64 }, () => new Float64Array(64));
+
+  const sectorH = 64 / part.blockRows;
+  const sectorW = 64 / part.blockCols;
+  const [ar, ac] = reduction.translatedAnchor;
+
+  for (let r = 0; r < 64; r++) {
+    for (let c = 0; c < 64; c++) {
+      // Macro quadrant index (0..3) and dual-parity lane (0 or 1)
+      const macroQuad = (r >= 32 ? 2 : 0) + (c >= 32 ? 1 : 0);
+      const bRow = Math.floor(r / sectorH);
+      const bCol = Math.floor(c / sectorW);
+      const mappedLane = face.laneOrder[(bRow + bCol + macroQuad) % 8];
+      const dualParity = (mappedLane + macroQuad) % 2;
+
+      // Distance from reduced numeral anchor (ar, ac)
+      const distAnchor = Math.hypot(r - ar, c - ac);
+      const logWave = Math.sin((distAnchor / 64) * 2 * PI + reduction.lnVal * 0.1 + face.phaseShift + seedOffset * 0.25);
+
+      // Outer 4% corner guard: if target corners cannot be reached by this numeral,
+      // assign the exact intersection of exponentially inverted Golden Angle decimal & Pi
+      if (!reduction.cornerReachable && isOuterFourPercentCorner(r, c)) {
+        grid[r][c] = GOLDEN_PI_INTERSECTION;
+      } else {
+        const parityShift = dualParity === 0 ? 1.0 : PHI / 1.5;
+        grid[r][c] = 1.0 + Math.abs(logWave) * 2.1 * parityShift + (mappedLane * 0.08);
+      }
+    }
+  }
+  return grid;
+}
+
+function solve64x64RubikPath() {
+  const faceKey = document.getElementById("startingFace").value;
+  const partKey = document.getElementById("partitionMode").value;
+  const rawPrime = document.getElementById("primeInput").value;
+  const maxDigits = parseInt(document.getElementById("maxDigitCount").value, 10) || 24;
+
+  const face = FACE_CONFIGS[faceKey];
+  const part = PARTITION_SCHEMES[partKey];
+  const reduction = compileNumeralReduction(rawPrime, maxDigits, faceKey);
+  cubeState.reduction = reduction;
+
+  const activeGrid = buildReorganized64x64Grid(faceKey, partKey, reduction, cubeState.cycleSeed);
+
+  // Start corner reorganized by starting face; waypoint passes through reduced numeral anchor (ar, ac)
+  const start = face.startCorner;
+  const anchor = reduction.translatedAnchor;
+  // If numeral blocks outer 4% corners, target settles on the inner 4% Golden-Pi boundary ring
+  const goal = reduction.cornerReachable
+    ? face.targetCorner
+    : [Math.min(57, Math.max(6, face.targetCorner[0])), Math.min(57, Math.max(6, face.targetCorner[1]))];
+
+  function aStarLeg(pStart, pEnd) {
+    const gScore = Array.from({ length: 64 }, () => new Float64Array(64).fill(Infinity));
+    const parent = Array.from({ length: 64 }, () => new Array(64).fill(null));
+    gScore[pStart[0]][pStart[1]] = 0;
+
+    const open = [[0, pStart[0], pStart[1]]];
+    const dirs = [
+      [1, 0, "R-Slice (+r)"],
+      [0, 1, "U-Slice (+c)"],
+      [-1, 0, "L-Slice (-r)"],
+      [0, -1, "D-Slice (-c)"],
+      [1, 1, "Diag-Twist (R·U)"],
+      [-1, 1, "Conj-Twist (R'·U)"],
+      [1, -1, "Inv-Twist (R·U')"],
+      [-1, -1, "Dual-Twist (R'·U')"]
+    ];
+
+    let guardCounter = 0;
+    while (open.length > 0) {
+      guardCounter++;
+      if (guardCounter > 16000) {
+        cubeState.resetCount++;
+        cubeState.cycleSeed++;
+        break;
+      }
+
+      open.sort((a, b) => a[0] - b[0]);
+      const [, r, c] = open.shift();
+      if (r === pEnd[0] && c === pEnd[1]) {
+        const leg = [];
+        let curr = [r, c];
+        while (curr) {
+          const p = parent[curr[0]][curr[1]];
+          leg.unshift({
+            r: curr[0],
+            c: curr[1],
+            op: p ? p.op : `INIT(${faceKey})`,
+            baseCost: gScore[curr[0]][curr[1]]
+          });
+          curr = p ? [p.r, p.c] : null;
+        }
+        return leg;
+      }
+
+      for (const [dr, dc, opName] of dirs) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr < 0 || nr >= 64 || nc < 0 || nc >= 64) continue;
+
+        // If outer 4% corner is locked to GOLDEN_PI_INTERSECTION, repel path from corner tip
+        const cornerLockPenalty = (!reduction.cornerReachable && isOuterFourPercentCorner(nr, nc))
+          ? (1.0 / GOLDEN_PI_INTERSECTION) * 25.0
+          : 0.0;
+
+        const z1 = activeGrid[r][c] * 20;
+        const z2 = activeGrid[nr][nc] * 20;
+        const phys = evaluatePhysicsSegment(100, 22, z1, z2, activeGrid[nr][nc], 1200, 2.5, 4.0, 0.45);
+        const tentG = gScore[r][c] + phys.cost + cornerLockPenalty;
+
+        if (tentG < gScore[nr][nc]) {
+          gScore[nr][nc] = tentG;
+          parent[nr][nc] = { r, c, op: opName };
+          const hDist = Math.hypot(pEnd[0] - nr, pEnd[1] - nc) * 0.14;
+          open.push([tentG + hDist, nr, nc]);
+        }
+      }
+    }
+    return [];
+  }
+
+  // Two-stage traversal: Start Corner -> Reduced Numeral Anchor -> Target Corner / 4% Boundary
+  const leg1 = aStarLeg(start, anchor);
+  const leg2 = aStarLeg(anchor, goal);
+  const combinedRaw = [...leg1, ...leg2.slice(1)];
+
+  // Compute exponential scaling across dual-parity lane strides between macro quadrants
+  let strideSwitches = 0;
+  let prevParity = null;
+  let prevQuad = null;
+  let maxScale = 1.0;
+
+  const enrichedPath = combinedRaw.map((step, idx) => {
+    const macroQuad = (step.r >= 32 ? 2 : 0) + (step.c >= 32 ? 1 : 0);
+    const laneIdx = face.laneOrder[(Math.floor(step.r / 8) + Math.floor(step.c / 8) + macroQuad) % 8];
+    const dualParity = (laneIdx + macroQuad) % 2;
+
+    if (prevParity !== null && (dualParity !== prevParity || macroQuad !== prevQuad)) {
+      strideSwitches++;
+    }
+    prevParity = dualParity;
+    prevQuad = macroQuad;
+
+    // Exponential scaling between distance covered and dual-parity lane stride count
+    const distFromStart = Math.hypot(step.r - start[0], step.c - start[1]);
+    const distToAnchor = Math.hypot(step.r - anchor[0], step.c - anchor[1]);
+    const interDistanceRatio = (distFromStart + distToAnchor) / 90.51; // normalized by 64*sqrt(2)
+    const expStrideScale = Math.exp((strideSwitches / 16.0) * interDistanceRatio * (1.0 / PHI));
+    if (expStrideScale > maxScale) maxScale = expStrideScale;
+
+    return {
+      ...step,
+      macroQuad,
+      dualParity,
+      strideSwitches,
+      expStrideScale,
+      scaledCost: step.baseCost * expStrideScale
+    };
+  });
+
+  cubeState.grid = activeGrid;
+  cubeState.path = enrichedPath;
+  cubeState.maxStrideScale = maxScale;
+
+  // Update KPIs & Formula Banner
+  document.getElementById("rubikFormulaDisplay").textContent =
+    `R(N) = ${reduction.algebraicExpr}  |  ln(N) = ${reduction.lnVal.toFixed(4)}  |  ${reduction.diffExpr}  |  4% Guard: (ψ_dec)^(-1/φ) ∩ π = ${GOLDEN_PI_INTERSECTION.toFixed(5)}`;
+
+  document.getElementById("kpiReductionExpr").textContent = reduction.algebraicExpr;
+  document.getElementById("kpiLogDiff").textContent = `ln=${reduction.lnVal.toFixed(2)} | k=${reduction.expK}`;
+  document.getElementById("kpiStrideScale").textContent = `${maxScale.toFixed(2)}x (${strideSwitches} strides)`;
+  document.getElementById("kpiCornerIntersect").textContent = reduction.cornerReachable
+    ? "Corners Open"
+    : `${GOLDEN_PI_INTERSECTION.toFixed(5)}`;
+
+  const badge = document.getElementById("cubeStatusBadge");
+  if (!reduction.cornerReachable) {
+    badge.textContent = `4% Corner Guard Active (mod7=${reduction.residueMod7})`;
+    badge.className = "badge warn";
+  } else if (reduction.wasDigitCapped) {
+    badge.textContent = `Capped @ ${maxDigits} Digits • Corners Open`;
+    badge.className = "badge";
+  } else {
+    badge.textContent = `${faceKey}-Face • ${part.formula.split("=")[0].trim()}`;
+    badge.className = "badge";
+  }
+
+  renderCubeTable(faceKey);
+  drawCubeCanvas(face, part, reduction);
+}
+
+function renderCubeTable(faceKey) {
+  const tbody = document.getElementById("cubeStepsBody");
+  tbody.innerHTML = "";
+
+  cubeState.path.forEach((step, idx) => {
+    const inCornerGuard = isOuterFourPercentCorner(step.r, step.c);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>#${idx + 1}</td>
+      <td><strong>${faceKey}</strong> · Q${step.macroQuad + 1} · Parity-${step.dualParity}</td>
+      <td>(${step.r}, ${step.c})${inCornerGuard ? " [4%]" : ""}</td>
+      <td style="color:var(--accent-cyan); font-family:monospace;">${step.op} · e^Δs=${step.expStrideScale.toFixed(2)}x</td>
+      <td>${step.scaledCost.toFixed(3)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function drawCubeCanvas(face, part, reduction) {
+  const canvas = document.getElementById("cubeCanvas");
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * window.devicePixelRatio;
+  canvas.height = rect.height * window.devicePixelRatio;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+  const w = rect.width;
+  const h = rect.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = 16;
+  const size = Math.min(w - pad * 2, h - pad * 2);
+  const offsetX = (w - size) / 2;
+  const offsetY = (h - size) / 2;
+  const cellW = size / 64;
+  const cellH = size / 64;
+
+  // Render 64x64 potential & outer 4% corner guard heatmap
+  for (let r = 0; r < 64; r++) {
+    for (let c = 0; c < 64; c++) {
+      const val = cubeState.grid[r][c];
+      if (!reduction.cornerReachable && isOuterFourPercentCorner(r, c)) {
+        // Highlight outer 4% blocked corner cells set to (Golden Angle dec)^(-1/phi) ∩ Pi
+        ctx.fillStyle = "rgba(244, 63, 94, 0.42)";
+      } else {
+        const norm = Math.min(1, Math.max(0, (val - 1.0) / 2.8));
+        const alpha = 0.12 + norm * 0.45;
+        ctx.fillStyle = `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
+      }
+      ctx.fillRect(offsetX + c * cellW, offsetY + r * cellH, cellW + 0.3, cellH + 0.3);
+    }
+  }
+
+  // Draw partition sector dividers
+  ctx.strokeStyle = "rgba(245, 158, 11, 0.38)";
+  ctx.lineWidth = 1;
+  const stepR = 64 / part.blockRows;
+  const stepC = 64 / part.blockCols;
+  for (let br = 0; br <= part.blockRows; br++) {
+    const y = offsetY + br * stepR * cellH;
+    ctx.beginPath(); ctx.moveTo(offsetX, y); ctx.lineTo(offsetX + size, y); ctx.stroke();
+  }
+  for (let bc = 0; bc <= part.blockCols; bc++) {
+    const x = offsetX + bc * stepC * cellW;
+    ctx.beginPath(); ctx.moveTo(x, offsetY); ctx.lineTo(x, offsetY + size); ctx.stroke();
+  }
+
+  // Draw Macro Quadrant axes (32, 32)
+  ctx.strokeStyle = "rgba(139, 92, 246, 0.7)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(offsetX + 32 * cellW, offsetY);
+  ctx.lineTo(offsetX + 32 * cellW, offsetY + size);
+  ctx.moveTo(offsetX, offsetY + 32 * cellH);
+  ctx.lineTo(offsetX + size, offsetY + 32 * cellH);
+  ctx.stroke();
+
+  // Draw sequential traversal path
+  if (cubeState.path.length > 1) {
+    ctx.strokeStyle = face.color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    cubeState.path.forEach((pt, i) => {
+      const px = offsetX + (pt.c + 0.5) * cellW;
+      const py = offsetY + (pt.r + 0.5) * cellH;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    // Start Marker (Emerald)
+    const first = cubeState.path[0];
+    ctx.fillStyle = "#10b981";
+    ctx.beginPath();
+    ctx.arc(offsetX + (first.c + 0.5) * cellW, offsetY + (first.r + 0.5) * cellH, 4.5, 0, PI * 2);
+    ctx.fill();
+
+    // Reduced Numeral Translated Anchor Marker (Amber)
+    const [ar, ac] = reduction.translatedAnchor;
+    ctx.fillStyle = "#f59e0b";
+    ctx.beginPath();
+    ctx.arc(offsetX + (ac + 0.5) * cellW, offsetY + (ar + 0.5) * cellH, 5, 0, PI * 2);
+    ctx.fill();
+
+    // Goal Marker (Rose)
+    const last = cubeState.path[cubeState.path.length - 1];
+    ctx.fillStyle = "#f43f5e";
+    ctx.beginPath();
+    ctx.arc(offsetX + (last.c + 0.5) * cellW, offsetY + (last.r + 0.5) * cellH, 4.5, 0, PI * 2);
+    ctx.fill();
+  }
+}
+
+// ============================================================================
+// 4. EVENT LISTENERS & VIEW SWITCHING
+// ============================================================================
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    const view = btn.dataset.view;
+    const grid = document.getElementById("panelGrid");
+    const vrp = document.getElementById("vrpPanel");
+    const cube = document.getElementById("cubePanel");
+
+    if (view === "split") {
+      grid.classList.add("split-view");
+      vrp.classList.remove("hidden");
+      cube.classList.remove("hidden");
+    } else if (view === "vrp") {
+      grid.classList.remove("split-view");
+      vrp.classList.remove("hidden");
+      cube.classList.add("hidden");
+    } else {
+      grid.classList.remove("split-view");
+      vrp.classList.add("hidden");
+      cube.classList.remove("hidden");
+    }
+    renderVrpDashboard();
+    solve64x64RubikPath();
+  });
+});
+
+document.getElementById("recomputeVrpBtn").addEventListener("click", solveVrpMatrix);
+document.getElementById("trafficScenario").addEventListener("change", solveVrpMatrix);
+document.getElementById("vehicleSelect").addEventListener("change", renderVrpDashboard);
+
+document.getElementById("solveCubeBtn").addEventListener("click", solve64x64RubikPath);
+document.getElementById("startingFace").addEventListener("change", solve64x64RubikPath);
+document.getElementById("partitionMode").addEventListener("change", solve64x64RubikPath);
+document.getElementById("maxDigitCount").addEventListener("change", solve64x64RubikPath);
+document.getElementById("resetCubeBtn").addEventListener("click", () => {
+  cubeState.resetCount++;
+  cubeState.cycleSeed += 3;
+  solve64x64RubikPath();
+});
+
+window.addEventListener("resize", () => {
+  renderVrpDashboard();
+  const face = FACE_CONFIGS[document.getElementById("startingFace").value];
+  const part = PARTITION_SCHEMES[document.getElementById("partitionMode").value];
+  if (cubeState.reduction) {
+    drawCubeCanvas(face, part, cubeState.reduction);
+  }
+});
+
+window.onload = () => {
+  solveVrpMatrix();
+  solve64x64RubikPath();
+};
+</script>
+</body>
+</html>
+
+
