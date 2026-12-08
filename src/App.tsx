@@ -40,6 +40,10 @@ import {
 import { DriveAuditView } from './components/DriveAuditView';
 import { ErdWorkspace } from './components/ErdWorkspace';
 import { EvidenceIntakeModal } from './components/EvidenceIntakeModal';
+import {
+  GaiaErrorBoundary,
+  GaiaSSoulStudioView,
+} from './components/GaiaSSoulStudioView';
 import { GeminiDockWidget } from './components/GeminiDockWidget';
 import { GeminiWorkbenchView } from './components/GeminiWorkbenchView';
 import { InstallShareHubModal } from './components/InstallShareHubModal';
@@ -113,6 +117,13 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  {
+    id: 'gaiassoul',
+    label: 'GaiaSSoul Studio',
+    breadcrumb: 'GaiaSSoul: The Nexus Generation | The S.O.S from The Ethernet',
+    group: 'studio',
+    icon: Sparkles,
+  },
   {
     id: 'workspace-hub',
     label: 'Google Workspace',
@@ -378,7 +389,7 @@ interface PendingDriveSave {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('drive-audit');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('gaiassoul');
   const [artifacts, setArtifacts] = useState<ScannedArtifact[]>([]);
   const [isIntakeOpen, setIsIntakeOpen] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
@@ -1396,6 +1407,31 @@ export default function App() {
 
         <div className="flex-1 flex min-h-0 min-w-0">
           <main className="flex-1 flex flex-col min-h-0 min-w-0">
+            {activeTab === 'gaiassoul' && (
+              <GaiaErrorBoundary>
+                <GaiaSSoulStudioView
+                  authUser={authUser}
+                  accessToken={accessToken}
+                  artifacts={artifacts}
+                  onSignIn={handleGoogleSignIn}
+                  onReconnectDrive={handleReconnectDrive}
+                  onSendToArena={(seed) => {
+                    setExternalArenaLabSeed(seed);
+                    setActiveTab('three-arena');
+                  }}
+                  onSendToXjterm={(name, files) => {
+                    setXjProjectName(name);
+                    setXjProjectFiles(files);
+                    setActiveTab('xjterm');
+                  }}
+                  onOpenInLab={(doc) => {
+                    setExternalLabDoc(doc);
+                    setActiveTab('doc-lab');
+                  }}
+                />
+              </GaiaErrorBoundary>
+            )}
+
             {activeTab === 'workspace-hub' && (
               <div className="p-6 max-w-[1440px] w-full mx-auto">
                 <WorkspaceHubView

@@ -1,0 +1,280 @@
+{
+  "entities": {
+    "GaiaMemory": {
+      "title": "GaiaMemory",
+      "description": "Persistent non-temporary GemGem project memory distilled from Google Drive READMEs and documents.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "sourceDriveId": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "sourcePath": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "scaleLevel": {
+          "type": "integer"
+        },
+        "readmePriority": {
+          "type": "boolean"
+        },
+        "docMirrorId": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "tags": {
+          "type": "array",
+          "description": "Up to 10 short topic tags"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "sourcePath",
+        "summary",
+        "scaleLevel",
+        "readmePriority",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GaiaAiCard": {
+      "title": "GaiaAiCard",
+      "description": "Modular code or database snippet card chained into trigger-link shortcut automation workflows.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "moduleType": {
+          "type": "string",
+          "enum": ["ingest", "schema", "transform", "ffee", "publish", "alert"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "snippet": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "triggerType": {
+          "type": "string",
+          "enum": ["manual", "drive_readme", "cron_daily", "mesh_alert"]
+        },
+        "inputs": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "outputs": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "nextCardIds": {
+          "type": "array",
+          "description": "Up to 10 linked downstream AICard IDs"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "moduleType",
+        "description",
+        "snippet",
+        "triggerType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GaiaOrb": {
+      "title": "GaiaOrb",
+      "description": "4th-prism encoded data orb with 16-to-12 bitwise Odia/Burmese HSL shift, 20GB GitHub shard tracking, and QR summary.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "scaleLevel": {
+          "type": "integer"
+        },
+        "odiaGlyphs": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "burmeseGlyphs": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "bitmask12": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "hue": {
+          "type": "number"
+        },
+        "saturation": {
+          "type": "number"
+        },
+        "lightness": {
+          "type": "number"
+        },
+        "qrPayload": {
+          "type": "string",
+          "maxLength": 900
+        },
+        "shardSlotGb": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "label",
+        "scaleLevel",
+        "odiaGlyphs",
+        "burmeseGlyphs",
+        "bitmask12",
+        "hue",
+        "saturation",
+        "lightness",
+        "qrPayload",
+        "shardSlotGb",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GaiaPresenterProfile": {
+      "title": "GaiaPresenterProfile",
+      "description": "Learned user accessibility, presenter avatar style, and relayd audio-ducking mesh configuration.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "preferredMode": {
+          "type": "string",
+          "enum": ["auto", "lifelike_avatar", "prism_orbital", "accessible_captions"]
+        },
+        "captionDensity": {
+          "type": "string",
+          "enum": ["concise", "standard", "detailed"]
+        },
+        "pacing": {
+          "type": "string",
+          "enum": ["calm", "balanced", "rapid"]
+        },
+        "voiceName": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "audioDuckGain": {
+          "type": "number"
+        },
+        "preferredDeviceRole": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "avatarSessionsCount": {
+          "type": "integer"
+        },
+        "prismSessionsCount": {
+          "type": "integer"
+        },
+        "captionSessionsCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "preferredMode",
+        "captionDensity",
+        "pacing",
+        "voiceName",
+        "audioDuckGain",
+        "preferredDeviceRole",
+        "avatarSessionsCount",
+        "prismSessionsCount",
+        "captionSessionsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/gaia_memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/GaiaMemory" },
+      "description": "Owner-scoped persistent GemGem memory records extracted from Google Drive READMEs and documents."
+    },
+    "/users/{userId}/gaia_aicards/{cardId}": {
+      "schema": { "$ref": "#/entities/GaiaAiCard" },
+      "description": "Owner-scoped modular code/schema AICards and trigger-link automation chains."
+    },
+    "/users/{userId}/gaia_orbs/{orbId}": {
+      "schema": { "$ref": "#/entities/GaiaOrb" },
+      "description": "Owner-scoped 16-to-12 bitwise Odia/Burmese HSL 4th-prism orbs and QR summaries."
+    },
+    "/users/{userId}/gaia_profile/{profileId}": {
+      "schema": { "$ref": "#/entities/GaiaPresenterProfile" },
+      "description": "Owner-scoped learned presenter accessibility style and relayd mesh audio-ducking preferences."
+    }
+  }
+}

@@ -340,6 +340,7 @@ export interface ZenithQuestionItem {
 }
 
 export type ActiveTab =
+  | 'gaiassoul'
   | 'workspace-hub'
   | 'cloud-discovery'
   | 'cloud-enclave'

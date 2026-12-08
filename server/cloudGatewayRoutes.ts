@@ -69,7 +69,7 @@ export interface GatewayTelemetryEntry {
   id: string;
   ownerUid: string;
   direction: 'inbound' | 'outbound' | 'signaling' | 'doh';
-  protocol: 'HTTPS' | 'WSS' | 'WebRTC-ICE' | 'DoH' | 'IRC-WS';
+  protocol: 'HTTPS' | 'WSS' | 'WebRTC-ICE' | 'DoH' | 'IRC-WS' | 'Relayd-Mesh';
   target: string;
   verdict: 'allowed' | 'blocked' | 'relayed';
   detail: string;
@@ -1009,6 +1009,14 @@ export function registerCloudAndGatewayRoutes(
 }
 
 // ── 6. Real-Time WebSocket Gateway (/ws/gateway): WebRTC STUN/TURN Signaling, IRC Channels, Live Telemetry ──
+interface RelayDeviceInfo {
+  deviceName: string;
+  deviceRole: 'chromebook' | 'phone' | 'desktop' | 'tablet';
+  priority: number;
+  audioDuckEnabled: boolean;
+  lastSeen: string;
+}
+
 interface GatewayPeer {
   peerId: string;
   ws: WebSocket;
@@ -1016,6 +1024,7 @@ interface GatewayPeer {
   nick: string;
   rtcRoom: string | null;
   ircChannel: string;
+  relayDevice: RelayDeviceInfo | null;
 }
 
 export function createGatewayWebSocketServer(rootDir: string): WebSocketServer {
@@ -1060,6 +1069,23 @@ export function createGatewayWebSocketServer(rootDir: string): WebSocketServer {
     }
   };
 
+  const broadcastRelayDevices = (ownerUid: string) => {
+    const devices = [...peers.values()]
+      .filter((p) => p.ownerUid === ownerUid && p.relayDevice)
+      .map((p) => ({
+        peerId: p.peerId,
+        nick: p.nick,
+        ...p.relayDevice!,
+      }))
+      .sort((a, b) => b.priority - a.priority);
+
+    for (const p of peers.values()) {
+      if (p.ownerUid === ownerUid) {
+        sendSafe(p.ws, { type: 'relayd:devices', devices });
+      }
+    }
+  };
+
   wss.on('connection', async (ws: WebSocket, req) => {
     const urlObj = new URL(req.url || '/ws/gateway', `http://${req.headers.host || 'localhost'}`);
     const idToken = urlObj.searchParams.get('token') || '';
@@ -1080,6 +1106,7 @@ export function createGatewayWebSocketServer(rootDir: string): WebSocketServer {
       nick: requestedNick || verified.displayName.split(' ')[0] || 'operator',
       rtcRoom: null,
       ircChannel: '#nexus-ops',
+      relayDevice: null,
     };
     peers.set(peerId, peer);
 
@@ -1201,6 +1228,90 @@ export function createGatewayWebSocketServer(rootDir: string): WebSocketServer {
           }
           return;
         }
+
+        if (type === 'relayd:register') {
+          const validRoles = new Set(['chromebook', 'phone', 'desktop', 'tablet']);
+          const rawRole = String(msg.deviceRole || 'desktop');
+          const deviceRole = (
+            validRoles.has(rawRole) ? rawRole : 'desktop'
+          ) as RelayDeviceInfo['deviceRole'];
+          const deviceName = String(msg.deviceName || `${peer.nick}-${deviceRole}`)
+            .trim()
+            .slice(0, 64);
+          const priority = Math.max(1, Math.min(100, Math.round(Number(msg.priority ?? 50))));
+          peer.relayDevice = {
+            deviceName: deviceName || 'Active Browser Device',
+            deviceRole,
+            priority,
+            audioDuckEnabled: msg.audioDuckEnabled !== false,
+            lastSeen: new Date().toISOString(),
+          };
+          broadcastRelayDevices(peer.ownerUid);
+          logGatewayEvent({
+            ownerUid: peer.ownerUid,
+            direction: 'inbound',
+            protocol: 'Relayd-Mesh',
+            target: `${peer.relayDevice.deviceName} (${deviceRole})`,
+            verdict: 'allowed',
+            detail: `Registered active audio-ducking mesh device (priority ${priority}).`,
+          });
+          return;
+        }
+
+        if (type === 'relayd:list') {
+          broadcastRelayDevices(peer.ownerUid);
+          return;
+        }
+
+        if (type === 'relayd:alert') {
+          const message = String(msg.message || '').trim().slice(0, 400);
+          if (!message) return;
+          const severity =
+            msg.severity === 'sos' || msg.severity === 'priority' ? msg.severity : 'info';
+          const duckGain = Math.max(0.05, Math.min(1, Number(msg.duckGain ?? 0.2)));
+          const requestedTargetId =
+            typeof msg.targetPeerId === 'string' && msg.targetPeerId.trim()
+              ? msg.targetPeerId.trim()
+              : null;
+
+          const ownerDevices = [...peers.values()]
+            .filter((p) => p.ownerUid === peer.ownerUid && p.relayDevice)
+            .sort((a, b) => (b.relayDevice?.priority ?? 0) - (a.relayDevice?.priority ?? 0));
+
+          const primaryTarget = requestedTargetId
+            ? ownerDevices.find((p) => p.peerId === requestedTargetId) ?? ownerDevices[0]
+            : ownerDevices[0] ?? peer;
+
+          const alertId = crypto.randomUUID();
+          const timestamp = new Date().toISOString();
+
+          for (const target of peers.values()) {
+            if (target.ownerUid !== peer.ownerUid) continue;
+            sendSafe(target.ws, {
+              type: 'relayd:alert',
+              alertId,
+              fromPeerId: peer.peerId,
+              fromDevice: peer.relayDevice?.deviceName || peer.nick,
+              primaryTargetPeerId: primaryTarget.peerId,
+              primaryTargetName: primaryTarget.relayDevice?.deviceName || primaryTarget.nick,
+              isPrimaryTarget: target.peerId === primaryTarget.peerId,
+              severity,
+              duckGain,
+              message,
+              timestamp,
+            });
+          }
+
+          logGatewayEvent({
+            ownerUid: peer.ownerUid,
+            direction: 'outbound',
+            protocol: 'Relayd-Mesh',
+            target: primaryTarget.relayDevice?.deviceName || primaryTarget.nick,
+            verdict: 'relayed',
+            detail: `Dispatched ${severity.toUpperCase()} audio-duck (${Math.round(duckGain * 100)}% gain) alert to nearest active device.`,
+          });
+          return;
+        }
       } catch {
         // Ignore malformed frames
       }
@@ -1209,9 +1320,12 @@ export function createGatewayWebSocketServer(rootDir: string): WebSocketServer {
     ws.on('close', () => {
       const prevChannel = peer.ircChannel;
       const prevRoom = peer.rtcRoom;
+      const hadRelay = Boolean(peer.relayDevice);
+      const ownerUid = peer.ownerUid;
       peers.delete(peerId);
       broadcastIrcPresence(prevChannel);
       if (prevRoom) broadcastRtcRoom(prevRoom);
+      if (hadRelay) broadcastRelayDevices(ownerUid);
     });
   });
 

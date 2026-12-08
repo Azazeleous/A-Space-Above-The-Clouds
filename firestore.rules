@@ -1,0 +1,204 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwnerPath(userId) {
+      return isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidTagList(data, key) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= 10 &&
+        (data[key].size() == 0 || (data[key][0] is string && data[key][0].size() <= 64))
+      );
+    }
+
+    function isValidGaiaMemory(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'sourcePath', 'summary', 'scaleLevel', 'readmePriority', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'sourceDriveId', 'sourcePath', 'summary', 'scaleLevel', 'readmePriority', 'docMirrorId', 'tags', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        isValidOptionalString(data, 'sourceDriveId', 180) &&
+        data.sourcePath is string && data.sourcePath.size() >= 1 && data.sourcePath.size() <= 300 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 8000 &&
+        data.scaleLevel is int && data.scaleLevel >= 0 && data.scaleLevel <= 8 &&
+        data.readmePriority is bool &&
+        isValidOptionalString(data, 'docMirrorId', 180) &&
+        isValidTagList(data, 'tags') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGaiaAiCard(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'moduleType', 'description', 'snippet', 'triggerType', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'moduleType', 'description', 'snippet', 'triggerType', 'inputs', 'outputs', 'nextCardIds', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.moduleType is string && data.moduleType in ['ingest', 'schema', 'transform', 'ffee', 'publish', 'alert'] &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 1000 &&
+        data.snippet is string && data.snippet.size() <= 12000 &&
+        data.triggerType is string && data.triggerType in ['manual', 'drive_readme', 'cron_daily', 'mesh_alert'] &&
+        isValidOptionalString(data, 'inputs', 300) &&
+        isValidOptionalString(data, 'outputs', 300) &&
+        isValidTagList(data, 'nextCardIds') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGaiaOrb(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'label', 'scaleLevel', 'odiaGlyphs', 'burmeseGlyphs', 'bitmask12', 'hue', 'saturation', 'lightness', 'qrPayload', 'shardSlotGb', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'label', 'scaleLevel', 'odiaGlyphs', 'burmeseGlyphs', 'bitmask12', 'hue', 'saturation', 'lightness', 'qrPayload', 'shardSlotGb', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 140 &&
+        data.scaleLevel is int && data.scaleLevel >= 0 && data.scaleLevel <= 8 &&
+        data.odiaGlyphs is string && data.odiaGlyphs.size() >= 1 && data.odiaGlyphs.size() <= 64 &&
+        data.burmeseGlyphs is string && data.burmeseGlyphs.size() >= 1 && data.burmeseGlyphs.size() <= 64 &&
+        data.bitmask12 is string && data.bitmask12.size() >= 1 && data.bitmask12.size() <= 32 &&
+        data.hue is number && data.hue >= 0 && data.hue <= 360 &&
+        data.saturation is number && data.saturation >= 0 && data.saturation <= 100 &&
+        data.lightness is number && data.lightness >= 0 && data.lightness <= 100 &&
+        data.qrPayload is string && data.qrPayload.size() >= 1 && data.qrPayload.size() <= 900 &&
+        data.shardSlotGb is number && data.shardSlotGb >= 0 && data.shardSlotGb <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGaiaPresenterProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'preferredMode', 'captionDensity', 'pacing', 'voiceName', 'audioDuckGain', 'preferredDeviceRole', 'avatarSessionsCount', 'prismSessionsCount', 'captionSessionsCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'preferredMode', 'captionDensity', 'pacing', 'voiceName', 'audioDuckGain', 'preferredDeviceRole', 'avatarSessionsCount', 'prismSessionsCount', 'captionSessionsCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.preferredMode is string && data.preferredMode in ['auto', 'lifelike_avatar', 'prism_orbital', 'accessible_captions'] &&
+        data.captionDensity is string && data.captionDensity in ['concise', 'standard', 'detailed'] &&
+        data.pacing is string && data.pacing in ['calm', 'balanced', 'rapid'] &&
+        data.voiceName is string && data.voiceName.size() >= 1 && data.voiceName.size() <= 32 &&
+        data.audioDuckGain is number && data.audioDuckGain >= 0.05 && data.audioDuckGain <= 1.0 &&
+        data.preferredDeviceRole is string && data.preferredDeviceRole.size() >= 1 && data.preferredDeviceRole.size() <= 64 &&
+        data.avatarSessionsCount is int && data.avatarSessionsCount >= 0 && data.avatarSessionsCount <= 100000 &&
+        data.prismSessionsCount is int && data.prismSessionsCount >= 0 && data.prismSessionsCount <= 100000 &&
+        data.captionSessionsCount is int && data.captionSessionsCount >= 0 && data.captionSessionsCount <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /users/{userId}/gaia_memories/{memoryId} {
+      allow get: if isOwnerPath(userId) && isValidId(memoryId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwnerPath(userId) && isValidId(memoryId) &&
+        isValidGaiaMemory(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerPath(userId) && isValidId(memoryId) &&
+        isValidGaiaMemory(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'summary', 'scaleLevel', 'docMirrorId', 'tags', 'updatedAt'
+        ]);
+      allow delete: if isOwnerPath(userId) && isValidId(memoryId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/gaia_aicards/{cardId} {
+      allow get: if isOwnerPath(userId) && isValidId(cardId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwnerPath(userId) && isValidId(cardId) &&
+        isValidGaiaAiCard(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerPath(userId) && isValidId(cardId) &&
+        isValidGaiaAiCard(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'moduleType', 'description', 'snippet', 'triggerType', 'inputs', 'outputs', 'nextCardIds', 'updatedAt'
+        ]);
+      allow delete: if isOwnerPath(userId) && isValidId(cardId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/gaia_orbs/{orbId} {
+      allow get: if isOwnerPath(userId) && isValidId(orbId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwnerPath(userId) && isValidId(orbId) &&
+        isValidGaiaOrb(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerPath(userId) && isValidId(orbId) &&
+        isValidGaiaOrb(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'scaleLevel', 'odiaGlyphs', 'burmeseGlyphs', 'bitmask12', 'hue', 'saturation', 'lightness', 'qrPayload', 'shardSlotGb', 'updatedAt'
+        ]);
+      allow delete: if isOwnerPath(userId) && isValidId(orbId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/gaia_profile/{profileId} {
+      allow get: if isOwnerPath(userId) && isValidId(profileId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwnerPath(userId) && isValidId(profileId) &&
+        isValidGaiaPresenterProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerPath(userId) && isValidId(profileId) &&
+        isValidGaiaPresenterProfile(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'preferredMode', 'captionDensity', 'pacing', 'voiceName', 'audioDuckGain', 'preferredDeviceRole', 'avatarSessionsCount', 'prismSessionsCount', 'captionSessionsCount', 'updatedAt'
+        ]);
+      allow delete: if isOwnerPath(userId) && isValidId(profileId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

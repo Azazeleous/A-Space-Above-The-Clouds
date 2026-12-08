@@ -24,6 +24,7 @@ import {
   createGatewayWebSocketServer,
   registerCloudAndGatewayRoutes,
 } from './server/cloudGatewayRoutes.js';
+import { registerGaiaRoutes } from './server/gaiaRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -56,6 +57,7 @@ const DEFAULT_HEADERS = {
 let sharedAi: GoogleGenAI | null = null;
 let sharedDecisionsAi: GoogleGenAI | null = null;
 let sharedLiveAi: GoogleGenAI | null = null;
+let sharedTtsAi: GoogleGenAI | null = null;
 
 function requireGeminiApiKey(): string {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -102,6 +104,19 @@ function getLiveClient(): GoogleGenAI {
     });
   }
   return sharedLiveAi;
+}
+
+// Speech / TTS API (`gemini-3.8-flash-lite-tts`) requires v1beta
+function getTtsClient(): GoogleGenAI {
+  const apiKey = requireGeminiApiKey();
+  if (!sharedTtsAi) {
+    sharedTtsAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: DEFAULT_HEADERS },
+    });
+  }
+  return sharedTtsAi;
 }
 
 function cosineSimilarity(a: number[], b: number[]): number {
@@ -303,6 +318,9 @@ async function startServer() {
 
   // ── Multi-Cloud OAuth (OneDrive/Box), WebDAV/S3 Mounts, Plugins, DoH DNS & Smart Home Bridge ──
   registerCloudAndGatewayRoutes(app, __dirname, getAppBaseUrl);
+
+  // ── GaiaSSoul Studio (AICard Chains, √-Scale Inverse FF-EE, Adaptive Avatar, Gemini TTS & relayd Webhooks) ──
+  registerGaiaRoutes(app, getGeminiClient, getDecisionsClient, getTtsClient, __dirname);
 
   // ── 1. Multi-Turn Context-Triggered Gemini Router (Free-First, Seeded, 429 Recovery, Maps/Search/GitHub Open-Source Fallback) ──
   const handleContextRoutedChat = async (req: Request, res: Response) => {
