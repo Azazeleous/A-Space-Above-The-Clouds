@@ -286,9 +286,9 @@ def rpc_call(method: str, params: list[Any] | None = None) -> Any:
 
 
 def audit_mainnet_template() -> dict[str, Any]:
-    chain = rpc_call("getblockchaininfo")
     network = rpc_call("getnetworkinfo")
     template = rpc_call("getblocktemplate", [{"rules": ["segwit"]}])
+    chain = rpc_call("getblockchaininfo")
 
     if not isinstance(chain, dict) or not isinstance(network, dict) or not isinstance(template, dict):
         raise RuntimeError("Bitcoin Core returned an unexpected RPC response")
@@ -404,6 +404,9 @@ def audit_mainnet_template() -> dict[str, Any]:
     checks = {
         "mainnet_chain": chain_name == "main",
         "fully_synchronized": not initial_download and blocks == headers,
+        "template_matches_active_tip": str(template.get("previousblockhash", "")) == str(chain.get("bestblockhash", "")),
+        "template_height_matches_tip": int(template.get("height", -1)) == blocks + 1,
+        "network_has_peer_connections": connections > 0,
         "verification_progress": verification_progress >= 0.9999,
         "template_required_fields": required_template_fields,
         "transaction_parse_complete": parse_errors == 0,
