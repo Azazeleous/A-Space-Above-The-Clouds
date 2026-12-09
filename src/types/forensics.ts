@@ -344,6 +344,7 @@ export type ActiveTab =
   | 'workspace-hub'
   | 'cloud-discovery'
   | 'cloud-enclave'
+  | 'bitcoin-miner'
   | 'enclave-drive'
   | 'drive-audit'
   | 'pipeline'
