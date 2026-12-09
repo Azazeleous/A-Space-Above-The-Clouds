@@ -77,6 +77,11 @@ class AdaptiveMiningPolicyTests(unittest.TestCase):
         self.assertTrue(stats["paused"])
         self.assertEqual(stats["attempts"], 0)
 
+    def test_policy_rejects_consensus_fields_in_ai_proposal(self):
+        telemetry = ResourceTelemetry(4, 0.10, 4096)
+        with self.assertRaises(ValueError):
+            self.policy.choose(telemetry, ai_proposal={"workers": 1, "chunk_size": 10_000, "bits": "1d00ffff"})
+
     def test_advice_whitelist(self):
         self.assertEqual(
             validate_ai_mining_advice({"workers": 2, "chunk_size": 10_000}),
