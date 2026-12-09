@@ -30,7 +30,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install application dependencies
-        run: npm install --ignore-scripts
+        run: npm install --legacy-peer-deps --ignore-scripts
 
       - name: TypeScript application check
         run: npm run lint
