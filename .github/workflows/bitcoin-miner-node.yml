@@ -41,8 +41,13 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install application dependencies
-        run: npm install --legacy-peer-deps --ignore-scripts
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install application dependencies from bun.lock
+        run: bun install --frozen-lockfile
 
       - name: TypeScript application check
         run: npm run lint
