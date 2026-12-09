@@ -222,7 +222,7 @@ export function registerBitcoinMinerRoutes(app: Express, rootDir: string) {
       service: 'Nexus Bitcoin Miner Node Bridge',
       controlPlane: 'authenticated',
       operator: { email: operator.email, uid: operator.uid },
-      agentConfigured: Boolean(process.env.MINER_AGENT_HMAC_SECRET),
+      agentConfigured: (process.env.MINER_AGENT_HMAC_SECRET || '').length >= 32,
       agentConnected: Boolean(currentHeartbeat),
       agent: currentHeartbeat,
       activeJob: currentJob ? publicJob(currentJob) : null,
@@ -248,6 +248,11 @@ export function registerBitcoinMinerRoutes(app: Express, rootDir: string) {
       return;
     }
 
+    if (!heartbeat || Date.now() - Date.parse(heartbeat.receivedAt) > 90_000) {
+      res.status(409).json({ error: 'No authenticated miner-node heartbeat is currently online.' });
+      return;
+    }
+
     const current = activeJob();
     if (current) {
       res.status(409).json({ error: 'A miner job is already queued or running.', job: publicJob(current) });
@@ -267,6 +272,12 @@ export function registerBitcoinMinerRoutes(app: Express, rootDir: string) {
       result: null,
     };
     jobs.set(job.id, job);
+    if (jobs.size > 500) {
+      for (const [id, oldJob] of jobs.entries()) {
+        if (oldJob.status === 'completed' || oldJob.status === 'failed') jobs.delete(id);
+        if (jobs.size <= 400) break;
+      }
+    }
     res.status(202).json({ accepted: true, job: publicJob(job) });
   });
 
@@ -315,7 +326,6 @@ export function registerBitcoinMinerRoutes(app: Express, rootDir: string) {
       agentVersion,
       receivedAt: new Date().toISOString(),
     };
-    lastNodeError = null;
     res.json({ accepted: true, receivedAt: heartbeat.receivedAt });
   });
 
