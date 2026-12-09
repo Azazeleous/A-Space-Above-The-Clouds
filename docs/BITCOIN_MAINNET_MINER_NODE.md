@@ -78,7 +78,7 @@ Default local path:
 
 Override with NEXUS_MINER_RECEIPT_PATH. Each entry includes the predecessor hash and record hash. The agent verifies the entire existing chain before appending and refuses to continue if a prior entry is malformed or tampered with. The local receipt ledger is the durable evidence record for this first milestone.
 
-The Studio currently keeps its job queue and latest heartbeat in process memory. A server restart or multi-instance deployment can lose transient control-plane state; the worker's local receipt remains intact. A later persistence step should move job state and telemetry into the project's durable Firestore/IRDatabase layer before enabling continuous mining operations.
+The Studio currently keeps its job queue and latest heartbeat in process memory. A server restart or multi-instance deployment can lose transient control-plane state; the worker's local receipt remains intact. A later persistence step should move job state and telemetry into the project's durable Firestore/IRDatabase layer before enabling continuous mining operations. For this first integration, deploy the control plane as a single application instance so the in-memory job queue, heartbeat, and replay-nonce cache share one process. Do not scale out the control plane until those records are moved to shared durable storage.
 
 ## Consensus helper provenance
 
