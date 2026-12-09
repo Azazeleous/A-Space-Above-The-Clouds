@@ -355,6 +355,48 @@ def scan_nonce_lanes(
     }
     return (winner[0] if winner else None), stats
 
+
+def scan_nonce_lanes_adaptive(
+    header: bytes,
+    target: int,
+    start_nonce: int,
+    max_attempts: int,
+    *,
+    telemetry,
+    policy,
+    ai_proposal: dict | None = None,
+    lane_count: int = 4,
+) -> tuple[Candidate | None, dict]:
+    """Apply an AI-advisory, safety-bounded schedule to the canonical lane scanner.
+
+    The policy controls only worker count and chunk size. It has no interface
+    for changing the Bitcoin header, target, nonce window, or digest function.
+    """
+    schedule = policy.choose(telemetry, ai_proposal=ai_proposal)
+    if schedule.workers == 0:
+        return None, {
+            "paused": True,
+            "pause_reason": schedule.reason,
+            "attempts": 0,
+            "workers": 0,
+            "resource_schedule": schedule.to_dict(),
+            "consensus_parameters_changed": False,
+        }
+    candidate, stats = scan_nonce_lanes(
+        header,
+        target,
+        start_nonce,
+        max_attempts,
+        lane_count=lane_count,
+        workers=schedule.workers,
+        chunk_size=schedule.chunk_size,
+    )
+    stats["paused"] = False
+    stats["resource_schedule"] = schedule.to_dict()
+    stats["consensus_parameters_changed"] = False
+    return candidate, stats
+
+
 def _parse_int(value: str) -> int:
     return int(value, 0)
 
