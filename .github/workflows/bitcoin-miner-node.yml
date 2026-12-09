@@ -13,24 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  miner-node:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Compile miner-node Python modules
-        run: python -m py_compile miner-node/nexus_bitcoin_core_agent.py miner-node/cryptic_bitcoin/bitcoin_receipt.py miner-node/cryptic_bitcoin/sha256d.py
-
-      - name: Run deterministic miner-node tests
-        run: python -m unittest discover -s miner-node/tests -v
-
-  application:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -41,13 +24,19 @@ jobs:
         with:
           node-version: 22
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          bun-version: latest
+          python-version: "3.12"
 
-      - name: Install application dependencies from bun.lock
-        run: bun install --frozen-lockfile
+      - name: Install application dependencies
+        run: npm install --legacy-peer-deps --ignore-scripts
 
       - name: TypeScript application check
         run: npm run lint
+
+      - name: Compile miner-node Python modules
+        run: python -m py_compile miner-node/nexus_bitcoin_core_agent.py miner-node/cryptic_bitcoin/bitcoin_receipt.py miner-node/cryptic_bitcoin/sha256d.py
+
+      - name: Run deterministic miner-node tests
+        run: python -m unittest discover -s miner-node/tests -v
