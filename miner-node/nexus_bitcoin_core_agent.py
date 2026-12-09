@@ -23,6 +23,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from cryptic_bitcoin.bitcoin_receipt import compact_to_target, double_sha256, merkle_root, serialize_header, verify_header
+
 AGENT_VERSION = "0.1.0"
 MAINNET_POW_LIMIT = int("00000000ffff0000000000000000000000000000000000000000000000000000", 16)
 
@@ -126,6 +128,112 @@ def decode_compact_target(bits_hex: str) -> int:
     return target
 
 
+def _varint(value: int) -> bytes:
+    if value < 0:
+        raise ValueError("negative compact-size integer")
+    if value < 0xfd:
+        return bytes([value])
+    if value <= 0xffff:
+        return b"\xfd" + value.to_bytes(2, "little")
+    if value <= 0xffffffff:
+        return b"\xfe" + value.to_bytes(4, "little")
+    return b"\xff" + value.to_bytes(8, "little")
+
+
+def _push_data(data: bytes) -> bytes:
+    size = len(data)
+    if size <= 75:
+        return bytes([size]) + data
+    if size <= 0xff:
+        return b"\x4c" + bytes([size]) + data
+    if size <= 0xffff:
+        return b"\x4d" + size.to_bytes(2, "little") + data
+    raise ValueError("coinbase pushdata too large")
+
+
+def _script_number(value: int) -> bytes:
+    if value < 0:
+        raise ValueError("negative block height")
+    if value == 0:
+        return b""
+    output = bytearray()
+    while value:
+        output.append(value & 0xff)
+        value >>= 8
+    if output[-1] & 0x80:
+        output.append(0)
+    return bytes(output)
+
+
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+DEFAULT_PAYOUT_ADDRESS = "34pRm1LCVwrswvE4Qa6XXta5GYdkxNc9zu"
+
+
+def decode_base58check(address: str) -> tuple[int, bytes]:
+    number = 0
+    for char in address:
+        if char not in _B58:
+            raise ValueError("payout address contains an invalid Base58 character")
+        number = number * 58 + _B58.index(char)
+    raw = number.to_bytes((number.bit_length() + 7) // 8, "big") if number else b""
+    raw = b"\x00" * (len(address) - len(address.lstrip("1"))) + raw
+    if len(raw) != 25:
+        raise ValueError("payout address has an invalid Base58Check length")
+    payload, checksum = raw[:-4], raw[-4:]
+    if double_sha256(payload)[:4] != checksum:
+        raise ValueError("payout address checksum mismatch")
+    return payload[0], payload[1:]
+
+
+def payout_script_pubkey(address: str, network: str = "main") -> bytes:
+    version, payload = decode_base58check(address)
+    expected = {"main": 0x05}.get(network)
+    if expected is None or version != expected or len(payload) != 20:
+        raise ValueError("payout address is not a mainnet P2SH address")
+    return b"\xa9\x14" + payload + b"\x87"
+
+
+def build_coinbase_transaction(
+    *, height: int, value: int, payout_script: bytes,
+    flags: bytes = b"", witness_commitment: str | None = None,
+    extranonce: int = 0,
+) -> tuple[bytes, str, int]:
+    if not 0 <= value <= 21_000_000 * 100_000_000:
+        raise ValueError("coinbase value outside monetary range")
+    if not 0 <= extranonce <= 0xffffffffffffffff:
+        raise ValueError("extranonce outside uint64 range")
+    script_sig = (
+        _push_data(_script_number(height))
+        + bytes(flags)
+        + _push_data(extranonce.to_bytes(8, "little"))
+    )
+    if not 2 <= len(script_sig) <= 100:
+        raise ValueError("coinbase scriptSig length outside consensus bounds")
+
+    version = (2).to_bytes(4, "little")
+    vin = (
+        b"\x01" + b"\x00" * 32 + b"\xff" * 4
+        + _varint(len(script_sig)) + script_sig + b"\xff" * 4
+    )
+    outputs = [(value, payout_script)]
+    if witness_commitment is not None:
+        commitment_script = bytes.fromhex(witness_commitment)
+        if not commitment_script.startswith(bytes.fromhex("6a24aa21a9ed")) or len(commitment_script) != 38:
+            raise ValueError("default witness commitment script is malformed")
+        outputs.append((0, commitment_script))
+    vout = _varint(len(outputs)) + b"".join(
+        amount.to_bytes(8, "little") + _varint(len(script)) + script
+        for amount, script in outputs
+    )
+    locktime = b"\x00" * 4
+    stripped = version + vin + vout + locktime
+    txid = double_sha256(stripped)[::-1].hex()
+    if witness_commitment is None:
+        return stripped, txid, len(script_sig)
+    full = version + b"\x00\x01" + vin + vout + b"\x01\x20" + b"\x00" * 32 + locktime
+    return full, txid, len(script_sig)
+
+
 def default_cookie_path() -> Path:
     configured = os.environ.get("BITCOIN_COOKIE_FILE")
     if configured:
@@ -197,6 +305,8 @@ def audit_mainnet_template() -> dict[str, Any]:
     seen_txids: set[str] = set()
     duplicate_txids = 0
     dependency_errors = 0
+    transaction_txids: list[str] = []
+    transaction_wtxids: list[str] = []
 
     for index, tx in enumerate(transactions, start=1):
         try:
@@ -214,6 +324,8 @@ def audit_mainnet_template() -> dict[str, Any]:
             if computed_txid in seen_txids:
                 duplicate_txids += 1
             seen_txids.add(computed_txid)
+            transaction_txids.append(computed_txid)
+            transaction_wtxids.append(computed_wtxid)
             for dependency in tx.get("depends", []):
                 if not isinstance(dependency, int) or dependency < 1 or dependency >= index:
                     dependency_errors += 1
@@ -221,19 +333,58 @@ def audit_mainnet_template() -> dict[str, Any]:
             parse_errors += 1
 
     bits = str(template.get("bits", ""))
-    compact_target = decode_compact_target(bits)
+    compact_target = compact_to_target(int(bits, 16))
     advertised_target = int(str(template.get("target", "0")), 16)
     target_matches = compact_target == advertised_target
     target_within_mainnet_pow_limit = compact_target <= MAINNET_POW_LIMIT
 
     witness_commitment = str(template.get("default_witness_commitment", "")).lower()
-    witness_commitment_valid = (
-        len(witness_commitment) == 76
-        and witness_commitment.startswith("6a24aa21a9ed")
+    has_segwit_transactions = any(a != b for a, b in zip(transaction_txids, transaction_wtxids))
+    witness_commitment_present = bool(witness_commitment)
+    witness_commitment_valid = not has_segwit_transactions and not witness_commitment_present
+    witness_root = None
+    if witness_commitment_present and parse_errors == 0:
+        try:
+            witness_root = merkle_root(["00" * 32] + transaction_wtxids)
+            expected_commitment = double_sha256(
+                bytes.fromhex(witness_root)[::-1] + b"\x00" * 32
+            )
+            commitment_bytes = bytes.fromhex(witness_commitment)
+            witness_commitment_valid = (
+                len(commitment_bytes) == 38
+                and commitment_bytes.startswith(bytes.fromhex("6a24aa21a9ed"))
+                and commitment_bytes[6:38] == expected_commitment
+            )
+        except Exception:
+            witness_commitment_valid = False
+
+    payout_script = payout_script_pubkey(DEFAULT_PAYOUT_ADDRESS, "main")
+    coinbase_full, coinbase_txid, coinbase_script_sig_length = build_coinbase_transaction(
+        height=int(template["height"]),
+        value=int(template["coinbasevalue"]),
+        payout_script=payout_script,
+        flags=bytes.fromhex(str(template.get("coinbaseaux", {}).get("flags", ""))),
+        witness_commitment=witness_commitment if witness_commitment_present else None,
+        extranonce=0,
     )
+    recomputed_coinbase_txid, _ = transaction_ids(coinbase_full)
+    coinbase_txid_matches = recomputed_coinbase_txid == coinbase_txid
+
+    all_txids = [coinbase_txid] + transaction_txids
+    reconstructed_merkle_root = merkle_root(all_txids)
+    header = serialize_header(
+        int(template.get("version", 0)) & 0xffffffff,
+        str(template.get("previousblockhash", "")),
+        reconstructed_merkle_root,
+        int(template.get("curtime", 0)),
+        int(bits, 16),
+        0,
+    )
+    header_result = verify_header(header, target=compact_target)
+    header_length_valid = len(header) == 80
+
     rules = [str(rule).lower() for rule in template.get("rules", [])]
     segwit_rule_present = "segwit" in rules
-
     blocks = int(chain.get("blocks", -1))
     headers = int(chain.get("headers", -1))
     initial_download = bool(chain.get("initialblockdownload", True))
@@ -263,12 +414,15 @@ def audit_mainnet_template() -> dict[str, Any]:
         "compact_target_matches": target_matches,
         "target_within_mainnet_pow_limit": target_within_mainnet_pow_limit,
         "segwit_rule_present": segwit_rule_present,
-        "witness_commitment_format": witness_commitment_valid,
+        "coinbase_txid_reconstructed": coinbase_txid_matches,
+        "witness_commitment_reconstructed": witness_commitment_valid,
+        "merkle_root_reconstructed": len(reconstructed_merkle_root) == 64,
+        "header_is_exactly_80_bytes": header_length_valid,
     }
     passed = all(checks.values())
 
     return {
-        "auditVersion": "mainnet-template-audit/1",
+        "auditVersion": "mainnet-template-audit/2",
         "network": chain_name,
         "nodeVersion": int(network.get("version", 0)),
         "subversion": str(network.get("subversion", ""))[:120],
@@ -286,6 +440,9 @@ def audit_mainnet_template() -> dict[str, Any]:
         "targetMatchesCompactBits": target_matches,
         "targetWithinMainnetPowLimit": target_within_mainnet_pow_limit,
         "coinbaseValueSats": int(template.get("coinbasevalue", 0)),
+        "payoutAddress": DEFAULT_PAYOUT_ADDRESS,
+        "coinbaseTxid": coinbase_txid,
+        "coinbaseScriptSigLength": coinbase_script_sig_length,
         "transactionCount": len(transactions),
         "txidVerified": txid_verified,
         "wtxidVerified": wtxid_verified,
@@ -294,8 +451,14 @@ def audit_mainnet_template() -> dict[str, Any]:
         "transactionParseErrors": parse_errors,
         "duplicateTxids": duplicate_txids,
         "dependencyErrors": dependency_errors,
-        "witnessCommitmentPresent": bool(witness_commitment),
-        "witnessCommitmentFormatValid": witness_commitment_valid,
+        "witnessCommitmentPresent": witness_commitment_present,
+        "witnessCommitmentValid": witness_commitment_valid,
+        "witnessMerkleRoot": witness_root,
+        "transactionMerkleRoot": reconstructed_merkle_root,
+        "headerLength": len(header),
+        "headerHex": header.hex(),
+        "headerHashAtNonceZero": str(header_result["block_hash"]),
+        "headerTargetSatisfiedAtNonceZero": bool(header_result["target_valid"]),
         "checks": checks,
         "passed": passed,
         "nonceScanningPerformed": False,
@@ -303,7 +466,6 @@ def audit_mainnet_template() -> dict[str, Any]:
         "walletKeyAccessed": False,
         "auditedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
-
 
 def receipt_path() -> Path:
     configured = os.environ.get("NEXUS_MINER_RECEIPT_PATH")
