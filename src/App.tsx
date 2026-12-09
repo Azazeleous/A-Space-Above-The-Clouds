@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Cloud,
   Code2,
+  Cpu,
   Database,
   Download,
   FileCode2,
@@ -34,6 +35,7 @@ import {
 } from 'lucide-react';
 import { CloudDiscoveryHubView } from './components/CloudDiscoveryHubView';
 import { CloudEnclaveGatewayView } from './components/CloudEnclaveGatewayView';
+import { BitcoinMinerNodeView } from './components/BitcoinMinerNodeView';
 import { CoreFusionView } from './components/CoreFusionView';
 import { DependencyPipelineView } from './components/DependencyPipelineView';
 import {
@@ -190,6 +192,13 @@ const NAV_ITEMS: NavItem[] = [
     breadcrumb: 'Drive-Backed Terminal, WebRTC Remote/VoIP & DoH Gateway',
     group: 'studio',
     icon: Server,
+  },
+  {
+    id: 'bitcoin-miner',
+    label: 'Bitcoin Miner Node',
+    breadcrumb: 'Authenticated Bitcoin Core Node & Mainnet Forensic Audit',
+    group: 'studio',
+    icon: Cpu,
   },
   {
     id: 'enclave-drive',
@@ -1965,6 +1974,10 @@ export default function App() {
                   }}
                 />
               </div>
+            )}
+
+            {activeTab === 'bitcoin-miner' && (
+              <BitcoinMinerNodeView operatorName={authUser?.displayName || authUser?.email || 'operator'} />
             )}
 
             {activeTab === 'enclave-drive' && (
