@@ -592,3 +592,370 @@ export async function saveGaiaPresenterProfile(
     handleFirestoreError(err, OperationType.WRITE, docPath);
   }
 }
+
+// ── 5. GemGem Persistent Secret Vault (/users/{uid}/gaia_secrets) ──
+export type SecretRbacScope =
+  | 'owner_admin'
+  | 'enclave_operator'
+  | 'dlp_auditor'
+  | 'readonly_mount';
+
+export type SecretCategory =
+  | 'api_key'
+  | 'oauth_secret'
+  | 'endpoint_url'
+  | 'device_token'
+  | 'env_config';
+
+export interface GaiaSecretRecord {
+  id: string;
+  ownerId: string;
+  envKey: string;
+  encryptedValue: string;
+  iv: string;
+  salt: string;
+  maskedPreview: string;
+  sha256Fingerprint: string;
+  sourceDriveId?: string;
+  sourcePath: string;
+  rbacScope: SecretRbacScope;
+  category: SecretCategory;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EnclavePolicyRecord {
+  id: string;
+  ownerId: string;
+  defaultRole: SecretRbacScope;
+  dlpMode: 'enforce_block' | 'auto_redact' | 'audit_warn';
+  blockedPatterns: string[];
+  autoCleanupEnabled: boolean;
+  cacheThresholdMb: number;
+  mountAccessLevel: 'read_write' | 'read_only' | 'isolated_sync';
+  createdAt: string;
+  updatedAt: string;
+}
+
+const VALID_SCOPES = new Set<SecretRbacScope>([
+  'owner_admin',
+  'enclave_operator',
+  'dlp_auditor',
+  'readonly_mount',
+]);
+const VALID_SECRET_CATEGORIES = new Set<SecretCategory>([
+  'api_key',
+  'oauth_secret',
+  'endpoint_url',
+  'device_token',
+  'env_config',
+]);
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export function maskSecretPreview(rawValue: string): string {
+  const trimmed = rawValue.trim();
+  if (!trimmed) return '••••';
+  if (trimmed.length <= 6) return '••••••';
+  if (trimmed.length <= 12) return `${trimmed.slice(0, 2)}••••${trimmed.slice(-2)}`;
+  return `${trimmed.slice(0, 4)}••••${trimmed.slice(-4)}`;
+}
+
+export async function computeTextSha256Hex(rawValue: string): Promise<string> {
+  const data = new TextEncoder().encode(rawValue);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function deriveVaultAesKey(
+  passphrase: string,
+  salt: Uint8Array
+): Promise<CryptoKey> {
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(passphrase),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    {
+      name: 'PBKDF2',
+      salt: salt as BufferSource,
+      iterations: 120_000,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+export async function encryptSecretValue(
+  plaintext: string,
+  passphrase: string
+): Promise<{ encryptedValue: string; iv: string; salt: string }> {
+  if (!passphrase || passphrase.length < 6) {
+    throw new Error('Vault passphrase must be at least 6 characters.');
+  }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveVaultAesKey(passphrase, salt);
+  const cipherBuf = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: iv as BufferSource },
+    key,
+    new TextEncoder().encode(plaintext)
+  );
+  return {
+    encryptedValue: bytesToBase64(new Uint8Array(cipherBuf)),
+    iv: bytesToBase64(iv),
+    salt: bytesToBase64(salt),
+  };
+}
+
+export async function decryptSecretValue(
+  encryptedValue: string,
+  ivB64: string,
+  saltB64: string,
+  passphrase: string
+): Promise<string> {
+  if (!passphrase || passphrase.length < 6) {
+    throw new Error('Enter your Vault passphrase to decrypt secrets.');
+  }
+  const salt = base64ToBytes(saltB64);
+  const iv = base64ToBytes(ivB64);
+  const cipherBytes = base64ToBytes(encryptedValue);
+  const key = await deriveVaultAesKey(passphrase, salt);
+  const plainBuf = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: iv as BufferSource },
+    key,
+    cipherBytes as BufferSource
+  );
+  return new TextDecoder().decode(plainBuf);
+}
+
+export async function listGaiaSecrets(uid: string): Promise<GaiaSecretRecord[]> {
+  const colPath = `users/${uid}/gaia_secrets`;
+  try {
+    const q = query(collection(gaiaDb, colPath), where('ownerId', '==', uid), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          ownerId: String(data.ownerId || uid),
+          envKey: String(data.envKey || 'ENV_VAR'),
+          encryptedValue: String(data.encryptedValue || ''),
+          iv: String(data.iv || ''),
+          salt: String(data.salt || ''),
+          maskedPreview: String(data.maskedPreview || '••••'),
+          sha256Fingerprint: String(data.sha256Fingerprint || ''),
+          sourceDriveId: typeof data.sourceDriveId === 'string' ? data.sourceDriveId : undefined,
+          sourcePath: String(data.sourcePath || 'vault/manual'),
+          rbacScope: VALID_SCOPES.has(data.rbacScope)
+            ? (data.rbacScope as SecretRbacScope)
+            : 'owner_admin',
+          category: VALID_SECRET_CATEGORIES.has(data.category)
+            ? (data.category as SecretCategory)
+            : 'env_config',
+          createdAt: toIsoString(data.createdAt),
+          updatedAt: toIsoString(data.updatedAt),
+        };
+      })
+      .sort((a, b) => a.envKey.localeCompare(b.envKey));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, colPath);
+  }
+}
+
+export async function saveGaiaSecret(
+  uid: string,
+  secret: Omit<GaiaSecretRecord, 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<GaiaSecretRecord> {
+  const cleanKey = secret.envKey
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_.-]/g, '_')
+    .slice(0, 140);
+  if (!cleanKey) {
+    throw new Error('Environment variable key is required.');
+  }
+
+  const id = sanitizeFirestoreDocId(secret.id || `sec-${cleanKey.toLowerCase()}`, 'sec');
+  const docPath = `users/${uid}/gaia_secrets/${id}`;
+  const ref = doc(gaiaDb, docPath);
+
+  const safeScope: SecretRbacScope = VALID_SCOPES.has(secret.rbacScope)
+    ? secret.rbacScope
+    : 'owner_admin';
+  const safeCat: SecretCategory = VALID_SECRET_CATEGORIES.has(secret.category)
+    ? secret.category
+    : 'env_config';
+
+  const cleanFields = {
+    encryptedValue: secret.encryptedValue.slice(0, 16000),
+    iv: secret.iv.slice(0, 64),
+    salt: secret.salt.slice(0, 64),
+    maskedPreview: secret.maskedPreview.slice(0, 64),
+    sha256Fingerprint: secret.sha256Fingerprint.slice(0, 128),
+    sourcePath: (secret.sourcePath.trim() || 'drive/.env').slice(0, 300),
+    rbacScope: safeScope,
+    category: safeCat,
+  };
+
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await updateDoc(ref, { ...cleanFields, updatedAt: serverTimestamp() });
+    } else {
+      const createPayload: Record<string, unknown> = {
+        ownerId: uid,
+        envKey: cleanKey,
+        ...cleanFields,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (secret.sourceDriveId?.trim()) {
+        createPayload.sourceDriveId = secret.sourceDriveId.trim().slice(0, 180);
+      }
+      await setDoc(ref, createPayload);
+    }
+
+    const nowIso = new Date().toISOString();
+    return {
+      ...secret,
+      ...cleanFields,
+      id,
+      ownerId: uid,
+      envKey: cleanKey,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, docPath);
+  }
+}
+
+export async function deleteGaiaSecret(uid: string, secretId: string): Promise<void> {
+  const id = sanitizeFirestoreDocId(secretId, 'sec');
+  const docPath = `users/${uid}/gaia_secrets/${id}`;
+  try {
+    await deleteDoc(doc(gaiaDb, docPath));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, docPath);
+  }
+}
+
+// ── 6. Persistent Enclave Security Policy (/users/{uid}/gaia_enclave_policies/default) ──
+export function createDefaultEnclavePolicy(uid: string): EnclavePolicyRecord {
+  const now = new Date().toISOString();
+  return {
+    id: 'default',
+    ownerId: uid,
+    defaultRole: 'owner_admin',
+    dlpMode: 'auto_redact',
+    blockedPatterns: ['CONFIDENTIAL_ENCLAVE', 'INTERNAL_MASTER_SEED'],
+    autoCleanupEnabled: true,
+    cacheThresholdMb: 384,
+    mountAccessLevel: 'read_write',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export async function loadEnclavePolicy(uid: string): Promise<EnclavePolicyRecord> {
+  const docPath = `users/${uid}/gaia_enclave_policies/default`;
+  try {
+    const snap = await getDoc(doc(gaiaDb, docPath));
+    if (!snap.exists()) {
+      return createDefaultEnclavePolicy(uid);
+    }
+    const d = snap.data();
+    return {
+      id: snap.id,
+      ownerId: uid,
+      defaultRole: VALID_SCOPES.has(d.defaultRole) ? (d.defaultRole as SecretRbacScope) : 'owner_admin',
+      dlpMode: (['enforce_block', 'auto_redact', 'audit_warn'].includes(d.dlpMode)
+        ? d.dlpMode
+        : 'auto_redact') as EnclavePolicyRecord['dlpMode'],
+      blockedPatterns: Array.isArray(d.blockedPatterns)
+        ? d.blockedPatterns.map(String).slice(0, 20)
+        : [],
+      autoCleanupEnabled: Boolean(d.autoCleanupEnabled ?? true),
+      cacheThresholdMb: Math.max(32, Math.min(32768, Math.round(Number(d.cacheThresholdMb ?? 384)))),
+      mountAccessLevel: (['read_write', 'read_only', 'isolated_sync'].includes(d.mountAccessLevel)
+        ? d.mountAccessLevel
+        : 'read_write') as EnclavePolicyRecord['mountAccessLevel'],
+      createdAt: toIsoString(d.createdAt),
+      updatedAt: toIsoString(d.updatedAt),
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, docPath);
+  }
+}
+
+export async function saveEnclavePolicy(
+  uid: string,
+  policy: Omit<EnclavePolicyRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<EnclavePolicyRecord> {
+  const docPath = `users/${uid}/gaia_enclave_policies/default`;
+  const ref = doc(gaiaDb, docPath);
+
+  const cleanPatterns = (policy.blockedPatterns || [])
+    .map((p) => p.trim().slice(0, 120))
+    .filter(Boolean)
+    .slice(0, 20);
+
+  const fields = {
+    defaultRole: VALID_SCOPES.has(policy.defaultRole) ? policy.defaultRole : 'owner_admin',
+    dlpMode: policy.dlpMode,
+    blockedPatterns: cleanPatterns,
+    autoCleanupEnabled: Boolean(policy.autoCleanupEnabled),
+    cacheThresholdMb: Math.max(32, Math.min(32768, Math.round(Number(policy.cacheThresholdMb || 384)))),
+    mountAccessLevel: policy.mountAccessLevel,
+  };
+
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await updateDoc(ref, { ...fields, updatedAt: serverTimestamp() });
+    } else {
+      await setDoc(ref, {
+        ownerId: uid,
+        ...fields,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const nowIso = new Date().toISOString();
+    return {
+      id: 'default',
+      ownerId: uid,
+      ...fields,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, docPath);
+  }
+}
+

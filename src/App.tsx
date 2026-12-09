@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   AlertTriangle,
@@ -19,9 +19,12 @@ import {
   Menu,
   Monitor,
   Network,
+  Package,
+  QrCode,
   RefreshCw,
   Server,
   Shapes,
+  Shield,
   Sparkles,
   Terminal,
   Trash2,
@@ -38,6 +41,7 @@ import {
   LabWorkspaceDoc,
 } from './components/DocumentCodeLabView';
 import { DriveAuditView } from './components/DriveAuditView';
+import { EnclaveDeviceDriveView } from './components/EnclaveDeviceDriveView';
 import { ErdWorkspace } from './components/ErdWorkspace';
 import { EvidenceIntakeModal } from './components/EvidenceIntakeModal';
 import {
@@ -45,9 +49,11 @@ import {
   GaiaSSoulStudioView,
 } from './components/GaiaSSoulStudioView';
 import { GeminiDockWidget } from './components/GeminiDockWidget';
+import { LiveAppMutationPatch } from './components/GeminiSingularityWorkspace';
 import { GeminiWorkbenchView } from './components/GeminiWorkbenchView';
 import { InstallShareHubModal } from './components/InstallShareHubModal';
 import { ManifestLineageView } from './components/ManifestLineageView';
+import { MemoryCapsuleArchiveView } from './components/MemoryCapsuleArchiveView';
 import { MindMapMediaView } from './components/MindMapMediaView';
 import { MissingEvidenceView } from './components/MissingEvidenceView';
 import { NexusThreeArena } from './components/NexusThreeArena';
@@ -61,6 +67,7 @@ import {
 } from './components/StagehandSidePanel';
 import { WorkspaceHubView } from './components/WorkspaceHubView';
 import { XjtermStudioView } from './components/XjtermStudioView';
+import { UniversalPackageManagerView } from './components/UniversalPackageManagerView';
 import {
   INITIAL_ZENITH_QUESTIONS,
   ZENITH_BRIDGE_ANCHOR,
@@ -106,7 +113,46 @@ import {
   subscribeLinkedAccounts,
   switchActiveGoogleAccount,
 } from './utils/googleAuth';
+import {
+  captureElementToMhtmlSnapshot,
+  loadLocalArchiveCache,
+  openBfcacheArchiveChannel,
+  saveLocalArchiveCache,
+  TabMemorySnapshot,
+} from './utils/memoryCapsuleArchive';
 import { CompiledNotebookDoc } from './utils/notebookCompiler';
+import {
+  AppAccentTheme,
+  createDefaultLiveAppConfig,
+  GaiaLiveAppConfigRecord,
+  loadGaiaLiveAppConfig,
+  saveGaiaLiveAppConfig,
+} from './utils/singularityFirestore';
+import {
+  deletePackageFilesFromLocalVfs,
+  exportUniversalZipBlob,
+  loadLocalPackageRegistry,
+  loadPackageFilesFromLocalVfs,
+  repackageUniversalInstance,
+  saveLocalPackageRegistry,
+  savePackageFilesToLocalVfs,
+  triggerBlobDownload,
+  UniversalPackageManifest,
+  VirtualPackageFile,
+} from './utils/universalPackageEngine';
+import {
+  deleteGaiaPackage,
+  loadGaiaPackages,
+  saveGaiaPackage,
+} from './utils/universalPackageFirestore';
+
+const ACCENT_NAV_ACTIVE_CLASS: Record<AppAccentTheme, string> = {
+  slate: 'bg-slate-900 text-white',
+  teal: 'bg-teal-700 text-white',
+  indigo: 'bg-indigo-700 text-white',
+  emerald: 'bg-emerald-700 text-white',
+  amber: 'bg-amber-700 text-white',
+};
 
 interface NavItem {
   id: ActiveTab;
@@ -144,6 +190,13 @@ const NAV_ITEMS: NavItem[] = [
     breadcrumb: 'Drive-Backed Terminal, WebRTC Remote/VoIP & DoH Gateway',
     group: 'studio',
     icon: Server,
+  },
+  {
+    id: 'enclave-drive',
+    label: 'Enclave Drive & ADB',
+    breadcrumb: 'Secure Network Drive, RBAC/DLP, USB/Wireless ADB & GemGem Secret Vault',
+    group: 'studio',
+    icon: Shield,
   },
   {
     id: 'drive-audit',
@@ -214,6 +267,20 @@ const NAV_ITEMS: NavItem[] = [
     breadcrumb: '3D FF-EE Hamiltonian Mesh, Core Explorer & Shard Game',
     group: 'studio',
     icon: Box,
+  },
+  {
+    id: 'memory-capsule',
+    label: 'Memory Archive & QR',
+    breadcrumb: 'Always-On BFCache / MHTML Archive & Em-Dash QR Time Capsule',
+    group: 'studio',
+    icon: QrCode,
+  },
+  {
+    id: 'package-manager',
+    label: 'Package Manager',
+    breadcrumb: 'Universal Package Manager & Dynamic Code Structuring System',
+    group: 'studio',
+    icon: Package,
   },
   {
     id: 'sovereign-link',
@@ -425,6 +492,116 @@ export default function App() {
   const [activeAccountEmail, setActiveAccountEmail] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  // Persistent Thought Profile & Self-Adapting Live Application Config
+  const [liveAppConfig, setLiveAppConfig] = useState<GaiaLiveAppConfigRecord>(() =>
+    createDefaultLiveAppConfig('local')
+  );
+  const [widgetSlotHidden, setWidgetSlotHidden] = useState(false);
+
+  useEffect(() => {
+    if (!authUser?.uid) {
+      setLiveAppConfig(createDefaultLiveAppConfig('local'));
+      return;
+    }
+    let active = true;
+    void loadGaiaLiveAppConfig(authUser.uid)
+      .then((cfg) => {
+        if (active) setLiveAppConfig(cfg);
+      })
+      .catch(() => {
+        // Keep default config if Firestore unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [authUser?.uid]);
+
+  const handleApplyAppMutation = async (patch: LiveAppMutationPatch) => {
+    const validTabIds = new Set<string>(NAV_ITEMS.map((i) => i.id));
+    if (patch.navigateToTab && validTabIds.has(patch.navigateToTab)) {
+      setActiveTab(patch.navigateToTab);
+    }
+
+    const mergedThoughtProfile = patch.thoughtProfile
+      ? patch.thoughtProfile
+      : patch.thoughtProfileAppend
+        ? [liveAppConfig.thoughtProfile, patch.thoughtProfileAppend]
+            .filter(Boolean)
+            .join('\n')
+            .slice(0, 8000)
+        : liveAppConfig.thoughtProfile;
+
+    const nextConfig: GaiaLiveAppConfigRecord = {
+      ...liveAppConfig,
+      ownerId: authUser?.uid || liveAppConfig.ownerId,
+      appTitle: patch.appTitle?.trim() ? patch.appTitle.trim().slice(0, 80) : liveAppConfig.appTitle,
+      appSubtitle:
+        patch.appSubtitle !== undefined
+          ? patch.appSubtitle.trim().slice(0, 180)
+          : liveAppConfig.appSubtitle,
+      accentTheme: patch.accentTheme || liveAppConfig.accentTheme,
+      density: patch.density || liveAppConfig.density,
+      thoughtProfile: mergedThoughtProfile,
+      customWidgetTitle:
+        patch.customWidgetTitle !== undefined
+          ? patch.customWidgetTitle.slice(0, 120)
+          : liveAppConfig.customWidgetTitle,
+      customWidgetHtml:
+        patch.customWidgetHtml !== undefined
+          ? patch.customWidgetHtml.slice(0, 32000)
+          : liveAppConfig.customWidgetHtml,
+      lastModifiedBy: patch.modifiedBy,
+      lastMutationNote: patch.mutationNote.slice(0, 400),
+      revision: liveAppConfig.revision + 1,
+      updatedAt: new Date().toISOString(),
+    };
+
+    setLiveAppConfig(nextConfig);
+    if (patch.customWidgetHtml) setWidgetSlotHidden(false);
+
+    if (authUser?.uid) {
+      const saved = await saveGaiaLiveAppConfig(authUser.uid, {
+        appTitle: nextConfig.appTitle,
+        appSubtitle: nextConfig.appSubtitle,
+        accentTheme: nextConfig.accentTheme,
+        density: nextConfig.density,
+        defaultTab: nextConfig.defaultTab,
+        pinnedTabs: nextConfig.pinnedTabs,
+        hiddenTabs: nextConfig.hiddenTabs,
+        thoughtProfile: nextConfig.thoughtProfile,
+        customWidgetTitle: nextConfig.customWidgetTitle,
+        customWidgetHtml: nextConfig.customWidgetHtml,
+        lastModifiedBy: nextConfig.lastModifiedBy,
+        lastMutationNote: nextConfig.lastMutationNote,
+        revision: nextConfig.revision,
+      });
+      setLiveAppConfig(saved);
+    }
+  };
+
+  const handleResetAppConfig = async () => {
+    const defaults = createDefaultLiveAppConfig(authUser?.uid || 'local');
+    setLiveAppConfig(defaults);
+    setWidgetSlotHidden(false);
+    if (authUser?.uid) {
+      await saveGaiaLiveAppConfig(authUser.uid, {
+        appTitle: defaults.appTitle,
+        appSubtitle: defaults.appSubtitle,
+        accentTheme: defaults.accentTheme,
+        density: defaults.density,
+        defaultTab: defaults.defaultTab,
+        pinnedTabs: defaults.pinnedTabs,
+        hiddenTabs: defaults.hiddenTabs,
+        thoughtProfile: defaults.thoughtProfile,
+        customWidgetTitle: '',
+        customWidgetHtml: '',
+        lastModifiedBy: 'user',
+        lastMutationNote: 'Reset workspace configuration to defaults',
+        revision: liveAppConfig.revision + 1,
+      });
+    }
+  };
 
   // Shared Studio Module State
   const [xjProjectName, setXjProjectName] = useState('nexus-enclave-kit');
@@ -660,6 +837,219 @@ export default function App() {
     (a) => a.sourceOrigin === 'google_drive'
   ).length;
 
+  // Always-On BFCache / MHTML Tab Archive & Cross-Tab Memory Sync
+  const mainViewportRef = useRef<HTMLElement | null>(null);
+  const bfcacheChannelRef = useRef<{
+    broadcastSnapshot: (snapshot: TabMemorySnapshot) => void;
+    close: () => void;
+  } | null>(null);
+  const [memorySnapshots, setMemorySnapshots] = useState<TabMemorySnapshot[]>(() =>
+    loadLocalArchiveCache()
+  );
+  const [autoArchiveEnabled, setAutoArchiveEnabled] = useState(true);
+  const [bfcacheRestoreCount, setBfcacheRestoreCount] = useState(0);
+
+  const upsertMemorySnapshot = useCallback(
+    (incoming: TabMemorySnapshot, broadcast = true) => {
+      setMemorySnapshots((prev) => {
+        const filtered = prev.filter(
+          (item) => item.id !== incoming.id && !(item.tabId === incoming.tabId && item.sha256 === incoming.sha256)
+        );
+        const next = [incoming, ...filtered].slice(0, 24);
+        saveLocalArchiveCache(next);
+        return next;
+      });
+      if (broadcast) {
+        bfcacheChannelRef.current?.broadcastSnapshot(incoming);
+      }
+    },
+    []
+  );
+
+  const captureActiveTabSnapshot = useCallback(
+    async (bfcachePersisted = false) => {
+      const el = mainViewportRef.current;
+      if (!el) return;
+      const navItem = NAV_ITEMS.find((item) => item.id === activeTab) ?? NAV_ITEMS[0];
+      try {
+        const snap = await captureElementToMhtmlSnapshot({
+          element: el,
+          tabId: activeTab,
+          title: `${liveAppConfig.appTitle} — ${navItem.label}`,
+          sourceUrl: `${window.location.origin}/#${activeTab}`,
+          bfcachePersisted,
+          captureMethod: 'bfcache_auto',
+        });
+        upsertMemorySnapshot(snap, true);
+      } catch {
+        // Ignore transient DOM serialization errors
+      }
+    },
+    [activeTab, liveAppConfig.appTitle, upsertMemorySnapshot]
+  );
+
+  // Cross-tab BroadcastChannel('gaia_bfcache_archive') + browser BFCache pageshow/pagehide listeners
+  useEffect(() => {
+    const channel = openBfcacheArchiveChannel((remoteSnap) => {
+      upsertMemorySnapshot(remoteSnap, false);
+    });
+    bfcacheChannelRef.current = channel;
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setBfcacheRestoreCount((c) => c + 1);
+      }
+      if (autoArchiveEnabled) {
+        void captureActiveTabSnapshot(Boolean(event.persisted));
+      }
+    };
+    const handlePageHide = (event: PageTransitionEvent) => {
+      if (autoArchiveEnabled) {
+        void captureActiveTabSnapshot(Boolean(event.persisted));
+      }
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('pagehide', handlePageHide);
+      channel.close();
+      bfcacheChannelRef.current = null;
+    };
+  }, [autoArchiveEnabled, captureActiveTabSnapshot, upsertMemorySnapshot]);
+
+  // Always-on automatic MHTML tab serialization whenever the user switches tabs
+  useEffect(() => {
+    if (!autoArchiveEnabled || activeTab === 'memory-capsule') return;
+    const timer = window.setTimeout(() => {
+      void captureActiveTabSnapshot(false);
+    }, 950);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, autoArchiveEnabled, captureActiveTabSnapshot]);
+
+  // Universal Package Manager registry (IndexedDB local VFS + owner-scoped Firestore sync)
+  const [installedPackages, setInstalledPackages] = useState<UniversalPackageManifest[]>(() =>
+    loadLocalPackageRegistry()
+  );
+  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(
+    () => loadLocalPackageRegistry()[0]?.id ?? null
+  );
+  const [selectedPackageFiles, setSelectedPackageFiles] = useState<VirtualPackageFile[]>([]);
+  const [isLoadingPackages, setIsLoadingPackages] = useState(false);
+  const [pkgAutoLaunchToken, setPkgAutoLaunchToken] = useState(0);
+
+  // Sync Firestore package manifests when signed in
+  useEffect(() => {
+    let cancelled = false;
+    const uid = authUser?.uid;
+    if (!uid) return;
+    setIsLoadingPackages(true);
+    loadGaiaPackages(uid)
+      .then((remoteList) => {
+        if (cancelled) return;
+        setInstalledPackages((localPrev) => {
+          const merged = new Map<string, UniversalPackageManifest>();
+          for (const item of localPrev) merged.set(item.id, item);
+          for (const item of remoteList) merged.set(item.id, item);
+          const sorted = Array.from(merged.values()).sort((a, b) =>
+            b.updatedAt > a.updatedAt ? 1 : -1
+          );
+          saveLocalPackageRegistry(sorted);
+          return sorted;
+        });
+      })
+      .catch(() => {
+        // Keep local offline cache if Firestore is unavailable
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingPackages(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.uid]);
+
+  // Load selected package's full unpacked virtual file tree from IndexedDB
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedPackageId) {
+      setSelectedPackageFiles([]);
+      return;
+    }
+    loadPackageFilesFromLocalVfs(selectedPackageId).then((files) => {
+      if (!cancelled) setSelectedPackageFiles(files);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPackageId]);
+
+  const handleInstallUniversalPackage = useCallback(
+    async (manifest: UniversalPackageManifest, files: VirtualPackageFile[]) => {
+      await savePackageFilesToLocalVfs(manifest.id, files);
+      setInstalledPackages((prev) => {
+        const next = [manifest, ...prev.filter((p) => p.id !== manifest.id)];
+        saveLocalPackageRegistry(next);
+        return next;
+      });
+      setSelectedPackageId(manifest.id);
+      setSelectedPackageFiles(files);
+      if (authUser?.uid) {
+        try {
+          await saveGaiaPackage(authUser.uid, { ...manifest, ownerId: authUser.uid });
+        } catch {
+          // Local VFS install remains available even if cloud sync fails
+        }
+      }
+    },
+    [authUser?.uid]
+  );
+
+  const handleUpdateUniversalPackage = useCallback(
+    async (manifest: UniversalPackageManifest, files: VirtualPackageFile[]) => {
+      await savePackageFilesToLocalVfs(manifest.id, files);
+      setInstalledPackages((prev) => {
+        const next = [manifest, ...prev.filter((p) => p.id !== manifest.id)];
+        saveLocalPackageRegistry(next);
+        return next;
+      });
+      if (selectedPackageId === manifest.id) {
+        setSelectedPackageFiles(files);
+      }
+      if (authUser?.uid) {
+        try {
+          await saveGaiaPackage(authUser.uid, { ...manifest, ownerId: authUser.uid });
+        } catch {
+          // Keep updated local VFS state
+        }
+      }
+    },
+    [authUser?.uid, selectedPackageId]
+  );
+
+  const handleDeleteUniversalPackage = useCallback(
+    async (packageId: string) => {
+      await deletePackageFilesFromLocalVfs(packageId);
+      setInstalledPackages((prev) => {
+        const next = prev.filter((p) => p.id !== packageId);
+        saveLocalPackageRegistry(next);
+        if (selectedPackageId === packageId) {
+          setSelectedPackageId(next[0]?.id ?? null);
+        }
+        return next;
+      });
+      if (authUser?.uid) {
+        try {
+          await deleteGaiaPackage(authUser.uid, packageId);
+        } catch {
+          // Ignore cloud delete error if doc was local-only
+        }
+      }
+    },
+    [authUser?.uid, selectedPackageId]
+  );
+
   const currentNav =
     NAV_ITEMS.find((item) => item.id === activeTab) ?? NAV_ITEMS[0];
 
@@ -667,6 +1057,12 @@ export default function App() {
     const enclavePaths = pipeline.enclaveArtifacts
       .slice(0, 8)
       .map((a) => a.path);
+    const archivedRefs = memorySnapshots
+      .slice(0, 6)
+      .map(
+        (s) =>
+          `[${s.tabId} · sha256:${s.sha256.slice(0, 10)}] ${s.title}: ${s.textIndex.slice(0, 180)}`
+      );
     return [
       `Active view: ${currentNav.label}`,
       `Audited artifacts: ${artifacts.length} (Drive: ${auditedDriveCount}, Enclave: ${pipeline.enclaveArtifacts.length}, Hidden: ${pipeline.hiddenArtifacts.length}, Critical: ${pipeline.criticalArtifacts.length})`,
@@ -674,6 +1070,7 @@ export default function App() {
       `Project pipelines detected: ${pipeline.workstreams.map((w) => w.name).join(', ') || 'None yet'}`,
       `Enclave sample paths: ${enclavePaths.join(', ') || 'None loaded yet'}`,
       `Mind Map nodes: ${mindMapNodes.length}, Publisher chapters: ${chapters.length}, Serialized AI sessions: ${serializedSessions.length}`,
+      `Always-On BFCache/MHTML Memory Archive (${memorySnapshots.length} snapshot(s)):\n${archivedRefs.join('\n') || 'None captured yet'}`,
     ].join('\n');
   }, [
     currentNav.label,
@@ -685,6 +1082,7 @@ export default function App() {
     mindMapNodes.length,
     chapters.length,
     serializedSessions.length,
+    memorySnapshots,
   ]);
 
   const requestDriveSave = (
@@ -1114,7 +1512,15 @@ export default function App() {
                     ? String(missingCount)
                     : item.id === 'manifest-lineage'
                       ? String(artifacts.length + serializedSessions.length)
-                      : null;
+                      : item.id === 'memory-capsule'
+                        ? memorySnapshots.length > 0
+                          ? String(memorySnapshots.length)
+                          : null
+                        : item.id === 'package-manager'
+                          ? installedPackages.length > 0
+                            ? String(installedPackages.length)
+                            : null
+                          : null;
 
     return (
       <button
@@ -1124,9 +1530,11 @@ export default function App() {
           setActiveTab(item.id);
           setMobileNavOpen(false);
         }}
-        className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+        className={`w-full flex items-center justify-between gap-2 px-3 ${
+          liveAppConfig.density === 'compact' ? 'py-1.5' : 'py-2'
+        } text-xs font-medium rounded-md transition-colors cursor-pointer ${
           isActive
-            ? 'bg-slate-900 text-white'
+            ? ACCENT_NAV_ACTIVE_CLASS[liveAppConfig.accentTheme] || 'bg-slate-900 text-white'
             : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
         }`}
       >
@@ -1141,7 +1549,7 @@ export default function App() {
         {countLabel !== null && (
           <span
             className={`font-mono text-[11px] tabular-nums shrink-0 ${
-              isActive ? 'text-slate-300' : 'text-slate-400'
+              isActive ? 'text-slate-200' : 'text-slate-400'
             }`}
           >
             {countLabel}
@@ -1154,8 +1562,8 @@ export default function App() {
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full bg-white border-r border-slate-200">
       <div className="h-14 px-5 border-b border-slate-200 flex items-center justify-between">
-        <span className="font-display text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-          Nexus Studio
+        <span className="font-display text-sm font-bold tracking-tight text-slate-900 truncate">
+          {liveAppConfig.appTitle || 'Nexus Studio'}
         </span>
         <button
           type="button"
@@ -1183,12 +1591,26 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Left-Sidebar Gemini Section (expands inline or floats draggable/resizable) */}
+      {/* Left-Sidebar Unified Gemini Singularity Launcher (floating or full Gemini Sandbox) */}
       <GeminiDockWidget
+        authUser={authUser}
+        linkedAccounts={linkedAccounts}
+        activeAccountEmail={activeAccountEmail}
         workspaceSummary={workspaceSummary}
+        liveAppConfig={liveAppConfig}
+        onSignIn={() => void handleGoogleSignIn()}
+        onAddGoogleAccount={() => void handleAddGoogleAccount()}
+        onSwitchAccount={handleSwitchGoogleAccount}
+        onApplyAppMutation={handleApplyAppMutation}
+        onResetAppConfig={handleResetAppConfig}
         onOpenLabWithCode={(code, mode, title) => {
           setExternalLabDoc({ title, mode, content: code });
           setActiveTab('doc-lab');
+          setMobileNavOpen(false);
+        }}
+        onOpenNotebookCompiler={(doc) => {
+          setExternalNotebook(doc);
+          setActiveTab('notebook-compiler');
           setMobileNavOpen(false);
         }}
         onOpenGeminiLab={() => {
@@ -1330,7 +1752,7 @@ export default function App() {
               <Menu className="w-4 h-4" />
             </button>
             <div className="flex items-center gap-2 text-xs text-slate-500 truncate">
-              <span className="whitespace-nowrap">Nexus Studio</span>
+              <span className="whitespace-nowrap">{liveAppConfig.appTitle || 'Nexus Studio'}</span>
               <span aria-hidden="true">/</span>
               <span className="font-medium text-slate-900 truncate">
                 {currentNav.breadcrumb}
@@ -1405,8 +1827,47 @@ export default function App() {
           </div>
         )}
 
+        {liveAppConfig.customWidgetHtml && !widgetSlotHidden && (
+          <div className="bg-white border-b border-slate-200 px-6 py-3">
+            <div className="max-w-[1440px] mx-auto space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-800">
+                  {liveAppConfig.customWidgetTitle || 'Gemini Live Workspace Widget'}
+                </span>
+                <div className="flex items-center gap-3 text-[11px]">
+                  {liveAppConfig.lastMutationNote && (
+                    <span className="text-slate-500 hidden sm:inline">
+                      {liveAppConfig.lastMutationNote}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setWidgetSlotHidden(true)}
+                    className="text-slate-500 hover:text-slate-900 underline cursor-pointer"
+                  >
+                    Hide
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleResetAppConfig()}
+                    className="text-rose-700 hover:underline cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+              <iframe
+                title={liveAppConfig.customWidgetTitle || 'Live Singularity Widget'}
+                sandbox="allow-scripts"
+                srcDoc={liveAppConfig.customWidgetHtml}
+                className="w-full h-36 border border-slate-200 rounded-md bg-slate-50"
+              />
+            </div>
+          </div>
+        )}
+
         <div className="flex-1 flex min-h-0 min-w-0">
-          <main className="flex-1 flex flex-col min-h-0 min-w-0">
+          <main ref={mainViewportRef} className="flex-1 flex flex-col min-h-0 min-w-0">
             {activeTab === 'gaiassoul' && (
               <GaiaErrorBoundary>
                 <GaiaSSoulStudioView
@@ -1428,6 +1889,7 @@ export default function App() {
                     setExternalLabDoc(doc);
                     setActiveTab('doc-lab');
                   }}
+                  onOpenEnclaveVault={() => setActiveTab('enclave-drive')}
                 />
               </GaiaErrorBoundary>
             )}
@@ -1505,6 +1967,17 @@ export default function App() {
               </div>
             )}
 
+            {activeTab === 'enclave-drive' && (
+              <GaiaErrorBoundary>
+                <EnclaveDeviceDriveView
+                  authUser={authUser}
+                  accessToken={accessToken}
+                  onSignIn={handleGoogleSignIn}
+                  onReconnectDrive={handleReconnectDrive}
+                />
+              </GaiaErrorBoundary>
+            )}
+
             {activeTab === 'drive-audit' && (
               <DriveAuditView
                 user={authUser}
@@ -1564,6 +2037,42 @@ export default function App() {
                 onSaveZipToDrive={(filename, blob) =>
                   requestDriveSave(filename, 'application/zip', blob)
                 }
+                installedPackages={installedPackages}
+                onPkgRun={(packageId) => {
+                  setSelectedPackageId(packageId);
+                  setActiveTab('package-manager');
+                  setPkgAutoLaunchToken((t) => t + 1);
+                }}
+                onPkgConfig={async (packageId, key, value) => {
+                  const target = installedPackages.find((p) => p.id === packageId);
+                  if (!target) throw new Error('Package not found');
+                  const files = await loadPackageFilesFromLocalVfs(packageId);
+                  const nextConfig = {
+                    ...target.config,
+                    envVars: { ...target.config.envVars, [key]: value },
+                  };
+                  const { manifest, files: repackaged } = await repackageUniversalInstance(
+                    target,
+                    files,
+                    nextConfig
+                  );
+                  await handleUpdateUniversalPackage(manifest, repackaged);
+                  return `Updated ${target.slug} config ${key}="${value}" and repackaged universal adapters.`;
+                }}
+                onPkgExport={async (packageId) => {
+                  const target = installedPackages.find((p) => p.id === packageId);
+                  if (!target) throw new Error('Package not found');
+                  const files = await loadPackageFilesFromLocalVfs(packageId);
+                  const blob = await exportUniversalZipBlob(target, files);
+                  const filename = `${target.slug}-universal-v${target.version}.zip`;
+                  triggerBlobDownload(blob, filename);
+                  return `Exported universal bundle "${filename}".`;
+                }}
+                onPkgRemove={async (packageId) => {
+                  const target = installedPackages.find((p) => p.id === packageId);
+                  await handleDeleteUniversalPackage(packageId);
+                  return `Uninstalled package "${target?.slug || packageId}".`;
+                }}
               />
             )}
 
@@ -1681,6 +2190,55 @@ export default function App() {
                   setExternalDecisionInput(dossier);
                   setActiveTab('gemini-lab');
                 }}
+              />
+            )}
+
+            {activeTab === 'memory-capsule' && (
+              <MemoryCapsuleArchiveView
+                authUser={authUser}
+                snapshots={memorySnapshots}
+                autoCaptureEnabled={autoArchiveEnabled}
+                bfcacheRestoreCount={bfcacheRestoreCount}
+                onToggleAutoCapture={setAutoArchiveEnabled}
+                onAddSnapshot={(snap) => upsertMemorySnapshot(snap, true)}
+                onMarkSnapshotPersisted={(id) => {
+                  setMemorySnapshots((prev) => {
+                    const next = prev.map((s) =>
+                      s.id === id ? { ...s, memoryPersisted: true } : s
+                    );
+                    saveLocalArchiveCache(next);
+                    return next;
+                  });
+                }}
+                onRemoveSnapshot={(id) => {
+                  setMemorySnapshots((prev) => {
+                    const next = prev.filter((s) => s.id !== id);
+                    saveLocalArchiveCache(next);
+                    return next;
+                  });
+                }}
+                onCaptureCurrentNow={() => void captureActiveTabSnapshot(false)}
+                onSignIn={handleGoogleSignIn}
+              />
+            )}
+
+            {activeTab === 'package-manager' && (
+              <UniversalPackageManagerView
+                packages={installedPackages}
+                selectedPackageId={selectedPackageId}
+                selectedFiles={selectedPackageFiles}
+                isLoadingRegistry={isLoadingPackages}
+                isSignedIn={Boolean(authUser)}
+                ownerId={authUser?.uid || 'local-operator'}
+                driveAccessToken={accessToken}
+                autoLaunchRunnerToken={pkgAutoLaunchToken}
+                onSelectPackage={setSelectedPackageId}
+                onInstallPackage={handleInstallUniversalPackage}
+                onUpdatePackage={handleUpdateUniversalPackage}
+                onDeletePackage={handleDeleteUniversalPackage}
+                onSaveZipToDrive={(filename, blob) =>
+                  requestDriveSave(filename, 'application/zip', blob)
+                }
               />
             )}
 

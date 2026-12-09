@@ -86,7 +86,7 @@ const REDACTION_RULES: RedactionRule[] = [
   },
   {
     category: 'SSN',
-    pattern: /\b\d{3}-\d{2}-\d{4}\b/g,
+    pattern: /\b\d{3}([- ])\d{2}\1\d{4}\b/g,
     replacement: '[REDACTED — SSN]',
   },
   {

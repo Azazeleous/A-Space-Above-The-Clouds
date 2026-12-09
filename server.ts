@@ -25,6 +25,12 @@ import {
   registerCloudAndGatewayRoutes,
 } from './server/cloudGatewayRoutes.js';
 import { registerGaiaRoutes } from './server/gaiaRoutes.js';
+import { registerEnclaveDriveRoutes } from './server/enclaveDriveRoutes.js';
+import {
+  registerGeminiSingularityRoutes,
+  verifyFirebaseOperator,
+} from './server/geminiSingularityRoutes.js';
+import { geminiKeyPool } from './server/keyPoolManager.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -146,14 +152,47 @@ interface GitHubSession {
   createdAt: number;
 }
 
-const oauthPendingStates = new Map<string, number>();
+interface OAuthPendingEntry {
+  createdAt: number;
+  redirectUri: string;
+}
+
+interface OAuthCompletedEntry {
+  status: 'completed' | 'error';
+  sessionToken?: string;
+  user?: GitHubSession['user'];
+  error?: string;
+  completedAt: number;
+}
+
+interface OAuthDeviceFlowEntry {
+  deviceCode: string;
+  clientId: string;
+  interval: number;
+  expiresAt: number;
+  lastPollAt: number;
+}
+
+const oauthPendingStates = new Map<string, OAuthPendingEntry>();
+const oauthCompletedByState = new Map<string, OAuthCompletedEntry>();
+const oauthDeviceFlows = new Map<string, OAuthDeviceFlowEntry>();
 const githubSessions = new Map<string, GitHubSession>();
 
 function pruneExpiredAuthEntries() {
   const now = Date.now();
-  for (const [state, created] of oauthPendingStates.entries()) {
-    if (now - created > 10 * 60 * 1000) {
+  for (const [state, entry] of oauthPendingStates.entries()) {
+    if (now - entry.createdAt > 10 * 60 * 1000) {
       oauthPendingStates.delete(state);
+    }
+  }
+  for (const [state, entry] of oauthCompletedByState.entries()) {
+    if (now - entry.completedAt > 5 * 60 * 1000) {
+      oauthCompletedByState.delete(state);
+    }
+  }
+  for (const [flowId, entry] of oauthDeviceFlows.entries()) {
+    if (now > entry.expiresAt) {
+      oauthDeviceFlows.delete(flowId);
     }
   }
   for (const [token, session] of githubSessions.entries()) {
@@ -161,6 +200,15 @@ function pruneExpiredAuthEntries() {
       githubSessions.delete(token);
     }
   }
+}
+
+function escapeHtmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function getAppBaseUrl(req: Request): string {
@@ -296,7 +344,14 @@ const STAGEHAND_TOOLS: FunctionDeclaration[] = [
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '25mb' }));
+  app.use(
+    express.json({
+      limit: '25mb',
+      verify: (req, _res, buf) => {
+        (req as Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    })
+  );
 
   // ── Health check ──
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -310,6 +365,7 @@ async function startServer() {
       openaiCompatConfigured: Boolean(process.env.OPENAI_COMPAT_BASE_URL),
       primaryModel: PRIMARY_GEMINI_MODEL,
       fallbackModel: 'gemini-3.1-flash-lite',
+      keyPoolSlots: geminiKeyPool.getStatusSnapshot().configuredSlots,
     });
   });
 
@@ -321,6 +377,12 @@ async function startServer() {
 
   // ── GaiaSSoul Studio (AICard Chains, √-Scale Inverse FF-EE, Adaptive Avatar, Gemini TTS & relayd Webhooks) ──
   registerGaiaRoutes(app, getGeminiClient, getDecisionsClient, getTtsClient, __dirname);
+
+  // ── Enclave Network Drive (RBAC, DLP, USB/Wireless ADB Optimization & Automated Cache Cleanup) ──
+  registerEnclaveDriveRoutes(app, __dirname, getAppBaseUrl);
+
+  // ── Unified Gemini Singularity (Key-Pool Rotation, Sparks, Canvas, Media, Deep Research & AI Studio Sandbox) ──
+  registerGeminiSingularityRoutes(app, __dirname);
 
   // ── 1. Multi-Turn Context-Triggered Gemini Router (Free-First, Seeded, 429 Recovery, Maps/Search/GitHub Open-Source Fallback) ──
   const handleContextRoutedChat = async (req: Request, res: Response) => {
@@ -1341,12 +1403,16 @@ Your mission is to:
   app.get('/api/github/status', (req: Request, res: Response) => {
     pruneExpiredAuthEntries();
     const callbackUrl = `${getAppBaseUrl(req)}/auth/github/callback`;
-    const configured = Boolean(
-      process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET
-    );
+    const clientId = process.env.GITHUB_CLIENT_ID?.trim() || '';
+    const configured = Boolean(clientId && process.env.GITHUB_CLIENT_SECRET?.trim());
+    const serverTokenConfigured = Boolean(process.env.GITHUB_TOKEN?.trim());
     const session = extractBearerSession(req);
     res.json({
       configured,
+      deviceFlowConfigured: Boolean(clientId),
+      serverTokenConfigured,
+      isGitHubApp: clientId.startsWith('Iv'),
+      clientId: clientId || null,
       callbackUrl,
       authenticated: Boolean(session),
       user: session?.user ?? null,
@@ -1366,34 +1432,372 @@ Your mission is to:
     }
 
     const state = crypto.randomBytes(24).toString('hex');
-    oauthPendingStates.set(state, Date.now());
-
     const redirectUri = `${getAppBaseUrl(req)}/auth/github/callback`;
+    oauthPendingStates.set(state, { createdAt: Date.now(), redirectUri });
+
+    // GitHub Apps (Client ID starting with "Iv") govern permissions via App settings rather than classic OAuth scopes.
+    const isGitHubApp = clientId.startsWith('Iv');
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
-      scope: 'repo read:user',
       state,
     });
+    if (!isGitHubApp) {
+      params.set('scope', 'repo read:user');
+    }
 
     res.json({
       url: `https://github.com/login/oauth/authorize?${params.toString()}`,
       redirectUri,
+      state,
+      isGitHubApp,
+      clientId,
     });
+  });
+
+  app.get('/api/github/oauth-poll', (req: Request, res: Response) => {
+    pruneExpiredAuthEntries();
+    const state = typeof req.query.state === 'string' ? req.query.state.trim() : '';
+    if (!/^[0-9a-f]{48}$/.test(state)) {
+      res.status(400).json({ status: 'invalid', error: 'Invalid OAuth state parameter.' });
+      return;
+    }
+
+    const completed = oauthCompletedByState.get(state);
+    if (completed) {
+      // Single-use retrieval: immediately remove completed state after returning it.
+      oauthCompletedByState.delete(state);
+      if (completed.status === 'completed' && completed.sessionToken && completed.user) {
+        res.json({
+          status: 'completed',
+          sessionToken: completed.sessionToken,
+          user: completed.user,
+        });
+      } else {
+        res.json({
+          status: 'error',
+          error: completed.error || 'GitHub authorization failed.',
+        });
+      }
+      return;
+    }
+
+    if (oauthPendingStates.has(state)) {
+      res.json({ status: 'pending' });
+      return;
+    }
+
+    res.json({ status: 'expired', error: 'GitHub authorization session expired. Please retry.' });
+  });
+
+  // ── GitHub CLI-style Device Authorization Flow (`gh auth login`) — Zero Callback URL Required ──
+  app.post('/api/github/device/start', async (_req: Request, res: Response) => {
+    pruneExpiredAuthEntries();
+    const clientId = process.env.GITHUB_CLIENT_ID?.trim();
+    if (!clientId) {
+      res.status(400).json({
+        error:
+          'GITHUB_CLIENT_ID is not configured yet. Add GITHUB_CLIENT_ID in Settings -> Secrets to run gh auth login.',
+      });
+      return;
+    }
+
+    const isGitHubApp = clientId.startsWith('Iv');
+    try {
+      const payload: Record<string, string> = { client_id: clientId };
+      if (!isGitHubApp) {
+        payload.scope = 'repo read:user';
+      }
+
+      const ghRes = await fetch('https://github.com/login/device/code', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'User-Agent': 'nexus-studio-cli-device',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = (await ghRes.json().catch(() => ({}))) as {
+        device_code?: string;
+        user_code?: string;
+        verification_uri?: string;
+        expires_in?: number;
+        interval?: number;
+        error?: string;
+        error_description?: string;
+      };
+
+      if (!ghRes.ok || !data.device_code || !data.user_code || !data.verification_uri) {
+        const rawErr = data.error_description || data.error || `GitHub returned HTTP ${ghRes.status}`;
+        const deviceDisabled =
+          /device flow/i.test(rawErr) ||
+          data.error === 'device_flow_disabled' ||
+          data.error === 'unauthorized_client';
+        res.status(400).json({
+          error: deviceDisabled
+            ? `Device Flow is not enabled yet on GitHub App (${clientId}). Check "Enable Device Flow" under GitHub App Settings -> General, then run "gh auth login" again.`
+            : rawErr,
+          deviceFlowDisabled: deviceDisabled,
+          clientId,
+        });
+        return;
+      }
+
+      if (!data.verification_uri.startsWith('https://github.com/')) {
+        res.status(502).json({ error: 'Unexpected GitHub device verification URL.' });
+        return;
+      }
+
+      const flowId = crypto.randomBytes(24).toString('hex');
+      const interval = Math.max(5, Math.min(30, Number(data.interval) || 5));
+      const expiresIn = Math.max(60, Math.min(1800, Number(data.expires_in) || 900));
+
+      oauthDeviceFlows.set(flowId, {
+        deviceCode: data.device_code,
+        clientId,
+        interval,
+        expiresAt: Date.now() + expiresIn * 1000,
+        lastPollAt: 0,
+      });
+
+      res.json({
+        flowId,
+        userCode: data.user_code,
+        verificationUri: data.verification_uri,
+        expiresIn,
+        interval,
+        clientId,
+        isGitHubApp,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to start GitHub Device Flow.',
+      });
+    }
+  });
+
+  app.post('/api/github/device/poll', async (req: Request, res: Response) => {
+    pruneExpiredAuthEntries();
+    const flowId = typeof req.body?.flowId === 'string' ? req.body.flowId.trim() : '';
+    if (!/^[0-9a-f]{48}$/.test(flowId)) {
+      res.status(400).json({ status: 'invalid', error: 'Invalid device login flow identifier.' });
+      return;
+    }
+
+    const entry = oauthDeviceFlows.get(flowId);
+    if (!entry || Date.now() > entry.expiresAt) {
+      oauthDeviceFlows.delete(flowId);
+      res.json({
+        status: 'expired',
+        error: 'One-time GitHub code expired. Run "gh auth login" again.',
+      });
+      return;
+    }
+
+    // Respect GitHub's polling interval strictly to prevent slow_down penalties
+    const elapsedMs = Date.now() - entry.lastPollAt;
+    if (entry.lastPollAt > 0 && elapsedMs < (entry.interval - 0.5) * 1000) {
+      res.json({ status: 'pending', interval: entry.interval });
+      return;
+    }
+    entry.lastPollAt = Date.now();
+
+    try {
+      const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'User-Agent': 'nexus-studio-cli-device',
+        },
+        body: JSON.stringify({
+          client_id: entry.clientId,
+          device_code: entry.deviceCode,
+          grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+        }),
+      });
+
+      const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
+        access_token?: string;
+        token_type?: string;
+        scope?: string;
+        error?: string;
+        error_description?: string;
+        interval?: number;
+      };
+
+      if (tokenJson.error === 'authorization_pending') {
+        res.json({ status: 'pending', interval: entry.interval });
+        return;
+      }
+
+      if (tokenJson.error === 'slow_down') {
+        entry.interval = Math.min(30, Number(tokenJson.interval) || entry.interval + 5);
+        res.json({ status: 'pending', interval: entry.interval });
+        return;
+      }
+
+      if (!tokenJson.access_token) {
+        oauthDeviceFlows.delete(flowId);
+        res.json({
+          status: 'error',
+          error:
+            tokenJson.error_description ||
+            tokenJson.error ||
+            'GitHub device authorization failed.',
+        });
+        return;
+      }
+
+      // Single-use: consume device flow immediately after obtaining token
+      oauthDeviceFlows.delete(flowId);
+
+      const userRes = await fetch('https://api.github.com/user', {
+        headers: {
+          Authorization: `Bearer ${tokenJson.access_token}`,
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'nexus-studio-cli-device',
+        },
+      });
+
+      if (!userRes.ok) {
+        res.status(502).json({
+          status: 'error',
+          error: 'GitHub authorized the device, but fetching the user profile failed.',
+        });
+        return;
+      }
+
+      const userJson = (await userRes.json()) as GitHubSession['user'];
+      const userProfile: GitHubSession['user'] = {
+        login: userJson.login,
+        name: userJson.name,
+        avatar_url: userJson.avatar_url,
+        html_url: userJson.html_url,
+      };
+      const sessionToken = crypto.randomBytes(32).toString('hex');
+      githubSessions.set(sessionToken, {
+        accessToken: tokenJson.access_token,
+        user: userProfile,
+        createdAt: Date.now(),
+      });
+
+      res.json({
+        status: 'completed',
+        sessionToken,
+        user: userProfile,
+        scope: tokenJson.scope || '',
+      });
+    } catch (err) {
+      res.status(500).json({
+        status: 'error',
+        error: err instanceof Error ? err.message : 'GitHub device polling error.',
+      });
+    }
+  });
+
+  app.post('/api/github/connect-server-token', async (req: Request, res: Response) => {
+    pruneExpiredAuthEntries();
+    const operator = await verifyFirebaseOperator(req, __dirname);
+    if (!operator) {
+      res.status(401).json({
+        error: 'Verified Google sign-in is required to connect with the server GITHUB_TOKEN.',
+      });
+      return;
+    }
+
+    const serverToken = process.env.GITHUB_TOKEN?.trim();
+    if (!serverToken) {
+      res.status(400).json({
+        error: 'GITHUB_TOKEN is not configured in Settings -> Secrets.',
+      });
+      return;
+    }
+
+    try {
+      const userRes = await fetch('https://api.github.com/user', {
+        headers: {
+          Authorization: `Bearer ${serverToken}`,
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'nexus-studio-oauth',
+        },
+      });
+      if (!userRes.ok) {
+        res.status(401).json({
+          error: `Server GITHUB_TOKEN was rejected by GitHub (HTTP ${userRes.status}). Check token validity in Settings -> Secrets.`,
+        });
+        return;
+      }
+
+      const userJson = (await userRes.json()) as GitHubSession['user'];
+      const sessionToken = crypto.randomBytes(32).toString('hex');
+      const userProfile: GitHubSession['user'] = {
+        login: userJson.login,
+        name: userJson.name,
+        avatar_url: userJson.avatar_url,
+        html_url: userJson.html_url,
+      };
+      githubSessions.set(sessionToken, {
+        accessToken: serverToken,
+        user: userProfile,
+        createdAt: Date.now(),
+      });
+
+      res.json({
+        sessionToken,
+        user: userProfile,
+        mode: 'server_token',
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to verify server GITHUB_TOKEN.',
+      });
+    }
   });
 
   const handleGitHubCallback = async (req: Request, res: Response) => {
     pruneExpiredAuthEntries();
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const state = typeof req.query.state === 'string' ? req.query.state : '';
+    const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
+    const oauthErrorDesc =
+      typeof req.query.error_description === 'string' ? req.query.error_description : '';
 
-    if (!code || !state || !oauthPendingStates.has(state)) {
+    const pending = state ? oauthPendingStates.get(state) : undefined;
+    if (state) {
+      oauthPendingStates.delete(state);
+    }
+
+    if (oauthError) {
+      const friendlyErr = oauthErrorDesc || oauthError;
+      if (pending && state) {
+        oauthCompletedByState.set(state, {
+          status: 'error',
+          error: friendlyErr,
+          completedAt: Date.now(),
+        });
+      }
+      const safeErrHtml = escapeHtmlText(friendlyErr);
+      res.status(400).send(`<!doctype html>
+<html>
+  <head><title>GitHub Authorization Error</title></head>
+  <body style="font-family: system-ui, sans-serif; padding: 24px; color: #0f172a;">
+    <h3 style="margin: 0 0 8px;">GitHub Authorization Declined or Failed</h3>
+    <p style="margin: 0 0 12px; color: #b91c1c;">${safeErrHtml}</p>
+    <p style="font-size: 13px; color: #475569;">You can close this tab and return to Nexus Studio.</p>
+  </body>
+</html>`);
+      return;
+    }
+
+    if (!code || !state || !pending) {
       res.status(400).send(
-        '<!doctype html><html><body><p>Invalid or expired GitHub OAuth state. Please close this window and retry.</p></body></html>'
+        '<!doctype html><html><body style="font-family: system-ui, sans-serif; padding: 24px;"><p>Invalid or expired GitHub OAuth state. Please close this tab and click Connect GitHub again in Nexus Studio.</p></body></html>'
       );
       return;
     }
-    oauthPendingStates.delete(state);
 
     try {
       const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
@@ -1403,10 +1807,10 @@ Your mission is to:
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          client_id: process.env.GITHUB_CLIENT_ID,
-          client_secret: process.env.GITHUB_CLIENT_SECRET,
+          client_id: process.env.GITHUB_CLIENT_ID?.trim(),
+          client_secret: process.env.GITHUB_CLIENT_SECRET?.trim(),
           code,
-          redirect_uri: `${getAppBaseUrl(req)}/auth/github/callback`,
+          redirect_uri: pending.redirectUri,
         }),
       });
 
@@ -1435,48 +1839,70 @@ Your mission is to:
       }
 
       const userJson = (await userRes.json()) as GitHubSession['user'];
+      const userProfile: GitHubSession['user'] = {
+        login: userJson.login,
+        name: userJson.name,
+        avatar_url: userJson.avatar_url,
+        html_url: userJson.html_url,
+      };
       const sessionToken = crypto.randomBytes(32).toString('hex');
       githubSessions.set(sessionToken, {
         accessToken: tokenJson.access_token,
-        user: {
-          login: userJson.login,
-          name: userJson.name,
-          avatar_url: userJson.avatar_url,
-          html_url: userJson.html_url,
-        },
+        user: userProfile,
         createdAt: Date.now(),
+      });
+
+      // Store for single-use state polling in case COOP or new-tab flow severed window.opener.
+      oauthCompletedByState.set(state, {
+        status: 'completed',
+        sessionToken,
+        user: userProfile,
+        completedAt: Date.now(),
       });
 
       const safePayload = JSON.stringify({
         type: 'GITHUB_OAUTH_SUCCESS',
         sessionToken,
-        user: {
-          login: userJson.login,
-          name: userJson.name,
-          avatar_url: userJson.avatar_url,
-          html_url: userJson.html_url,
-        },
-      }).replace(/</g, '\\u003c');
+        user: userProfile,
+      })
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/&/g, '\\u0026')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
 
+      const safeLogin = escapeHtmlText(userProfile.login);
       res.send(`<!doctype html>
 <html>
   <head><title>GitHub Connected</title></head>
-  <body style="font-family: sans-serif; padding: 24px;">
+  <body style="font-family: system-ui, sans-serif; padding: 28px; color: #0f172a; background: #f8fafc;">
+    <div style="max-width: 440px; margin: 24px auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px;">
+      <h2 style="margin: 0 0 8px; font-size: 16px;">GitHub Connected as @${safeLogin}</h2>
+      <p style="margin: 0; font-size: 13px; color: #475569;">
+        Authentication succeeded and Nexus Studio is syncing your session automatically. You may close this tab and return to the app.
+      </p>
+    </div>
     <script>
-      if (window.opener) {
-        window.opener.postMessage(${safePayload}, window.location.origin);
-        window.close();
-      }
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(${safePayload}, '*');
+          window.close();
+        }
+      } catch (e) {}
     </script>
-    <p>GitHub authentication complete. You can close this window.</p>
   </body>
 </html>`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication error';
+      oauthCompletedByState.set(state, {
+        status: 'error',
+        error: msg,
+        completedAt: Date.now(),
+      });
       res
         .status(500)
         .send(
-          `<!doctype html><html><body style="font-family:sans-serif;padding:24px;"><p>GitHub OAuth failed: ${msg.replace(/[<>&"]/g, '')}</p></body></html>`
+          `<!doctype html><html><body style="font-family: system-ui, sans-serif; padding: 24px;"><p>GitHub OAuth failed: ${escapeHtmlText(msg)}</p><p style="font-size: 13px; color: #475569;">Close this tab and return to Nexus Studio.</p></body></html>`
         );
     }
   };
@@ -1676,6 +2102,100 @@ Your mission is to:
       githubSessions.delete(auth.slice(7).trim());
     }
     res.json({ ok: true });
+  });
+
+  // ── GitHub App / OAuth Integration URLs & HMAC-SHA256 Verified Webhook Receiver ──
+  const githubWebhookEvents: Array<{
+    deliveryId: string;
+    event: string;
+    repository: string;
+    sender: string;
+    summary: string;
+    receivedAt: string;
+  }> = [];
+
+  app.get('/api/github/integration-info', (req: Request, res: Response) => {
+    const baseUrl = getAppBaseUrl(req);
+    res.json({
+      homepageUrl: baseUrl,
+      callbackUrl: `${baseUrl}/auth/github/callback`,
+      webhookUrl: `${baseUrl}/api/github/webhook`,
+      appIdConfigured: Boolean(process.env.GITHUB_APP_ID?.trim()),
+      oauthConfigured: Boolean(
+        process.env.GITHUB_CLIENT_ID?.trim() && process.env.GITHUB_CLIENT_SECRET?.trim()
+      ),
+      webhookSecretConfigured: Boolean(process.env.GITHUB_WEBHOOK_SECRET?.trim()),
+      serverTokenConfigured: Boolean(process.env.GITHUB_TOKEN?.trim()),
+      requiredEnvSecrets: [
+        'GITHUB_APP_ID',
+        'GITHUB_CLIENT_ID',
+        'GITHUB_CLIENT_SECRET',
+        'GITHUB_WEBHOOK_SECRET',
+        'GITHUB_TOKEN',
+      ],
+      recentWebhookEvents: githubWebhookEvents.slice(0, 15),
+    });
+  });
+
+  app.post('/api/github/webhook', (req: Request, res: Response) => {
+    const secret = process.env.GITHUB_WEBHOOK_SECRET?.trim();
+    if (!secret) {
+      res.status(503).json({
+        error:
+          'GITHUB_WEBHOOK_SECRET is not configured in Settings -> Secrets. Add the webhook secret before sending GitHub webhook deliveries.',
+      });
+      return;
+    }
+
+    const sigHeader = req.header('x-hub-signature-256') || '';
+    const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+    if (!rawBody || !sigHeader.startsWith('sha256=')) {
+      res.status(401).json({ error: 'Missing X-Hub-Signature-256 header.' });
+      return;
+    }
+
+    const expected = `sha256=${crypto
+      .createHmac('sha256', secret)
+      .update(rawBody)
+      .digest('hex')}`;
+    const sigBuf = Buffer.from(sigHeader, 'utf8');
+    const expBuf = Buffer.from(expected, 'utf8');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      res.status(401).json({ error: 'Invalid GitHub webhook signature.' });
+      return;
+    }
+
+    const event = String(req.header('x-github-event') || 'unknown').slice(0, 64);
+    const deliveryId = String(
+      req.header('x-github-delivery') || `del-${Date.now().toString(36)}`
+    ).slice(0, 96);
+    const body = (req.body ?? {}) as {
+      action?: string;
+      ref?: string;
+      repository?: { full_name?: string };
+      sender?: { login?: string };
+      head_commit?: { message?: string };
+    };
+
+    const repository = String(body.repository?.full_name || 'unknown/repo').slice(0, 140);
+    const sender = String(body.sender?.login || 'github').slice(0, 80);
+    const summary =
+      body.head_commit?.message?.split('\n')[0]?.slice(0, 140) ||
+      `${event}${body.action ? ` (${body.action})` : ''}${body.ref ? ` on ${body.ref}` : ''}`;
+
+    githubWebhookEvents.unshift({
+      deliveryId,
+      event,
+      repository,
+      sender,
+      summary,
+      receivedAt: new Date().toISOString(),
+    });
+    if (githubWebhookEvents.length > 25) {
+      githubWebhookEvents.length = 25;
+    }
+
+    res.json({ ok: true, deliveryId, event, repository });
   });
 
   // ── Vite Dev Middleware or Static Production Build ──

@@ -15,6 +15,7 @@ import {
   Film,
   FolderSearch,
   GitBranch,
+  KeyRound,
   Layers,
   Link2,
   Mail,
@@ -52,6 +53,7 @@ import {
   listGaiaAiCards,
   listGaiaMemories,
   listGaiaOrbs,
+  listGaiaSecrets,
   loadGaiaPresenterProfile,
   saveGaiaAiCard,
   saveGaiaMemory,
@@ -114,6 +116,7 @@ export interface GaiaSSoulStudioViewProps {
   onSendToArena: (seed: { name: string; medium: string; content: string }) => void;
   onSendToXjterm: (projectName: string, files: GeneratedProjectFile[]) => void;
   onOpenInLab: (doc: { title: string; mode: 'html' | 'javascript' | 'markdown'; content: string }) => void;
+  onOpenEnclaveVault?: () => void;
 }
 
 const DEFAULT_SAMPLE_CARDS: Array<Omit<GaiaAiCardRecord, 'ownerId' | 'createdAt' | 'updatedAt'>> = [
@@ -255,8 +258,10 @@ export const GaiaSSoulStudioView: React.FC<GaiaSSoulStudioViewProps> = ({
   onSendToArena,
   onSendToXjterm,
   onOpenInLab,
+  onOpenEnclaveVault,
 }) => {
   const [subTab, setSubTab] = useState<GaiaSubTab>('memory');
+  const [vaultSecretsCount, setVaultSecretsCount] = useState(0);
   const [projectTitle, setProjectTitle] = useState(
     'GaiaSSoul: The Nexus Generation | The S.O.S from The Ethernet'
   );
@@ -393,13 +398,15 @@ export const GaiaSSoulStudioView: React.FC<GaiaSSoulStudioViewProps> = ({
   const hydrateFromFirestore = async (uid: string) => {
     setSyncingFirestore(true);
     try {
-      const [mems, cards, loadedOrbs, prof] = await Promise.all([
+      const [mems, cards, loadedOrbs, prof, secrets] = await Promise.all([
         listGaiaMemories(uid),
         listGaiaAiCards(uid),
         listGaiaOrbs(uid),
         loadGaiaPresenterProfile(uid),
+        listGaiaSecrets(uid),
       ]);
       setMemories(mems);
+      setVaultSecretsCount(secrets.length);
       setAiCards(
         cards.length > 0
           ? cards
@@ -2018,6 +2025,27 @@ export const GaiaSSoulStudioView: React.FC<GaiaSSoulStudioViewProps> = ({
                 ))
               )}
             </div>
+
+            {onOpenEnclaveVault && (
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                    <KeyRound className="w-3.5 h-3.5 text-teal-700" />
+                    <span>GemGem Encrypted Env & Secret Vault</span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 font-mono">
+                    {vaultSecretsCount} encrypted env var(s) persisted in Firestore
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenEnclaveVault}
+                  className="px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-md text-slate-800 hover:bg-slate-50 cursor-pointer shrink-0"
+                >
+                  Open Secret & Env Vault
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

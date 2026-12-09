@@ -42,6 +42,20 @@ service cloud.firestore {
       );
     }
 
+    function isValidPatternList(data, key) {
+      return (key in data) &&
+        data[key] is list &&
+        data[key].size() <= 20 &&
+        (data[key].size() == 0 || (data[key][0] is string && data[key][0].size() >= 1 && data[key][0].size() <= 120));
+    }
+
+    function isValidTabList(data, key) {
+      return (key in data) &&
+        data[key] is list &&
+        data[key].size() <= 20 &&
+        (data[key].size() == 0 || (data[key][0] is string && data[key][0].size() >= 1 && data[key][0].size() <= 48));
+    }
+
     function isValidGaiaMemory(data, userId) {
       return data.keys().hasAll([
           'ownerId', 'title', 'sourcePath', 'summary', 'scaleLevel', 'readmePriority', 'createdAt', 'updatedAt'
@@ -125,6 +139,167 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidGaiaSecret(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'envKey', 'encryptedValue', 'iv', 'salt', 'maskedPreview', 'sha256Fingerprint', 'sourcePath', 'rbacScope', 'category', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'envKey', 'encryptedValue', 'iv', 'salt', 'maskedPreview', 'sha256Fingerprint', 'sourceDriveId', 'sourcePath', 'rbacScope', 'category', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.envKey is string && data.envKey.size() >= 1 && data.envKey.size() <= 140 &&
+        data.envKey.matches('^[A-Z0-9_.\\-]+$') &&
+        data.encryptedValue is string && data.encryptedValue.size() >= 16 && data.encryptedValue.size() <= 16000 &&
+        !data.encryptedValue.matches('^(AIza|sk-|ghp_|ya29\\.|-----BEGIN).*') &&
+        data.iv is string && data.iv.size() >= 12 && data.iv.size() <= 64 &&
+        data.salt is string && data.salt.size() >= 12 && data.salt.size() <= 64 &&
+        data.maskedPreview is string && data.maskedPreview.size() >= 1 && data.maskedPreview.size() <= 64 &&
+        data.sha256Fingerprint is string && data.sha256Fingerprint.size() >= 16 && data.sha256Fingerprint.size() <= 128 &&
+        isValidOptionalString(data, 'sourceDriveId', 180) &&
+        data.sourcePath is string && data.sourcePath.size() >= 1 && data.sourcePath.size() <= 300 &&
+        data.rbacScope is string && data.rbacScope in ['owner_admin', 'enclave_operator', 'dlp_auditor', 'readonly_mount'] &&
+        data.category is string && data.category in ['api_key', 'oauth_secret', 'endpoint_url', 'device_token', 'env_config'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEnclavePolicyConfig(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'defaultRole', 'dlpMode', 'blockedPatterns', 'autoCleanupEnabled', 'cacheThresholdMb', 'mountAccessLevel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'defaultRole', 'dlpMode', 'blockedPatterns', 'autoCleanupEnabled', 'cacheThresholdMb', 'mountAccessLevel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.defaultRole is string && data.defaultRole in ['owner_admin', 'enclave_operator', 'dlp_auditor', 'readonly_mount'] &&
+        data.dlpMode is string && data.dlpMode in ['enforce_block', 'auto_redact', 'audit_warn'] &&
+        isValidPatternList(data, 'blockedPatterns') &&
+        data.autoCleanupEnabled is bool &&
+        data.cacheThresholdMb is int && data.cacheThresholdMb >= 32 && data.cacheThresholdMb <= 32768 &&
+        data.mountAccessLevel is string && data.mountAccessLevel in ['read_write', 'read_only', 'isolated_sync'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGeminiThread(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'model', 'mode', 'messagesJson', 'messageCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'model', 'sparkId', 'mode', 'messagesJson', 'engramSummary', 'canvasTitle', 'canvasLanguage', 'canvasCode', 'sourceAccountEmail', 'messageCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        data.model is string && data.model.size() >= 1 && data.model.size() <= 64 &&
+        isValidOptionalString(data, 'sparkId', 128) &&
+        data.mode is string && data.mode in ['chat', 'canvas', 'image_studio', 'video_studio', 'deep_research', 'notebook', 'aistudio'] &&
+        data.messagesJson is string && data.messagesJson.size() >= 2 && data.messagesJson.size() <= 200000 &&
+        isValidOptionalString(data, 'engramSummary', 4000) &&
+        isValidOptionalString(data, 'canvasTitle', 180) &&
+        (!('canvasLanguage' in data) || (data.canvasLanguage is string && data.canvasLanguage in ['html', 'javascript', 'markdown', 'python', 'svg'])) &&
+        isValidOptionalString(data, 'canvasCode', 64000) &&
+        isValidOptionalString(data, 'sourceAccountEmail', 180) &&
+        data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGeminiSpark(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'description', 'systemPrompt', 'defaultMode', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'description', 'systemPrompt', 'defaultMode', 'connectedSources', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 600 &&
+        data.systemPrompt is string && data.systemPrompt.size() >= 1 && data.systemPrompt.size() <= 8000 &&
+        data.defaultMode is string && data.defaultMode in ['chat', 'canvas', 'image_studio', 'video_studio', 'deep_research', 'notebook', 'aistudio'] &&
+        isValidTagList(data, 'connectedSources') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGaiaSeriesAccount(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'email', 'displayName', 'seriesRole', 'includeInSingularity', 'indexedFileCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'email', 'displayName', 'photoURL', 'seriesRole', 'sharedFolderLabel', 'includeInSingularity', 'indexedFileCount', 'driveDigest', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 140 &&
+        isValidOptionalString(data, 'photoURL', 500) &&
+        data.seriesRole is string && data.seriesRole in ['primary_architect', 'co_author', 'media_vault', 'research_node', 'enclave_sync'] &&
+        isValidOptionalString(data, 'sharedFolderLabel', 180) &&
+        data.includeInSingularity is bool &&
+        data.indexedFileCount is int && data.indexedFileCount >= 0 && data.indexedFileCount <= 100000 &&
+        isValidOptionalString(data, 'driveDigest', 8000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGaiaLiveAppConfig(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'appTitle', 'appSubtitle', 'accentTheme', 'density', 'defaultTab', 'pinnedTabs', 'hiddenTabs', 'thoughtProfile', 'lastModifiedBy', 'revision', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'appTitle', 'appSubtitle', 'accentTheme', 'density', 'defaultTab', 'pinnedTabs', 'hiddenTabs', 'thoughtProfile', 'customWidgetTitle', 'customWidgetHtml', 'lastModifiedBy', 'lastMutationNote', 'revision', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.appTitle is string && data.appTitle.size() >= 1 && data.appTitle.size() <= 80 &&
+        data.appSubtitle is string && data.appSubtitle.size() <= 180 &&
+        data.accentTheme is string && data.accentTheme in ['slate', 'teal', 'indigo', 'emerald', 'amber'] &&
+        data.density is string && data.density in ['comfortable', 'compact'] &&
+        data.defaultTab is string && data.defaultTab.size() >= 1 && data.defaultTab.size() <= 48 &&
+        isValidTabList(data, 'pinnedTabs') &&
+        isValidTabList(data, 'hiddenTabs') &&
+        data.thoughtProfile is string && data.thoughtProfile.size() <= 8000 &&
+        isValidOptionalString(data, 'customWidgetTitle', 120) &&
+        isValidOptionalString(data, 'customWidgetHtml', 32000) &&
+        data.lastModifiedBy is string && data.lastModifiedBy in ['user', 'gemini_model'] &&
+        isValidOptionalString(data, 'lastMutationNote', 400) &&
+        data.revision is int && data.revision >= 0 && data.revision <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdapterList(data, key) {
+      return (key in data) &&
+        data[key] is list &&
+        data[key].size() <= 8 &&
+        (data[key].size() == 0 || (data[key][0] is string && data[key][0].size() >= 1 && data[key][0].size() <= 32));
+    }
+
+    function isValidGaiaPackage(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'slug', 'version', 'description', 'detectedType', 'installStatus', 'entryPoint', 'universalEntry', 'targetAdapters', 'fileCount', 'totalBytes', 'redactionCount', 'sha256', 'configJson', 'structureMapJson', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'slug', 'version', 'description', 'detectedType', 'installStatus', 'entryPoint', 'universalEntry', 'targetAdapters', 'fileCount', 'totalBytes', 'redactionCount', 'sha256', 'configJson', 'structureMapJson', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 64 && data.slug.matches('^[a-z0-9_\\-]+$') &&
+        data.version is string && data.version.size() >= 1 && data.version.size() <= 32 &&
+        data.description is string && data.description.size() <= 400 &&
+        data.detectedType is string && data.detectedType in ['web_static', 'react_vite', 'node_cli', 'python_app', 'config_pack', 'universal_hybrid'] &&
+        data.installStatus is string && data.installStatus in ['installed', 'configured', 'exported', 'warning_redacted'] &&
+        data.entryPoint is string && data.entryPoint.size() >= 1 && data.entryPoint.size() <= 240 &&
+        data.universalEntry is string && data.universalEntry.size() >= 1 && data.universalEntry.size() <= 240 &&
+        isValidAdapterList(data, 'targetAdapters') &&
+        data.fileCount is int && data.fileCount >= 0 && data.fileCount <= 500 &&
+        data.totalBytes is int && data.totalBytes >= 0 && data.totalBytes <= 50000000 &&
+        data.redactionCount is int && data.redactionCount >= 0 && data.redactionCount <= 10000 &&
+        data.sha256 is string && data.sha256.size() >= 16 && data.sha256.size() <= 128 && data.sha256.matches('^[a-fA-F0-9]+$') &&
+        data.configJson is string && data.configJson.size() >= 2 && data.configJson.size() <= 32000 &&
+        data.structureMapJson is string && data.structureMapJson.size() >= 2 && data.structureMapJson.size() <= 64000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     match /users/{userId}/gaia_memories/{memoryId} {
       allow get: if isOwnerPath(userId) && isValidId(memoryId) && (resource == null || existing().ownerId == request.auth.uid);
       allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
@@ -199,6 +374,139 @@ service cloud.firestore {
           'preferredMode', 'captionDensity', 'pacing', 'voiceName', 'audioDuckGain', 'preferredDeviceRole', 'avatarSessionsCount', 'prismSessionsCount', 'captionSessionsCount', 'updatedAt'
         ]);
       allow delete: if isOwnerPath(userId) && isValidId(profileId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/gaia_secrets/{secretId} {
+      allow get: if isOwnerPath(userId) && isValidId(secretId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwnerPath(userId) && isValidId(secretId) &&
+        isValidGaiaSecret(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerPath(userId) && isValidId(secretId) &&
+        isValidGaiaSecret(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'encryptedValue', 'iv', 'salt', 'maskedPreview', 'sha256Fingerprint', 'sourcePath', 'rbacScope', 'category', 'updatedAt'
+        ]);
+      allow delete: if isOwnerPath(userId) && isValidId(secretId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/gaia_enclave_policies/{policyId} {
+      allow get: if isOwnerPath(userId) && isValidId(policyId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwnerPath(userId) && isValidId(policyId) &&
+        isValidEnclavePolicyConfig(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerPath(userId) && isValidId(policyId) &&
+        isValidEnclavePolicyConfig(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'defaultRole', 'dlpMode', 'blockedPatterns', 'autoCleanupEnabled', 'cacheThresholdMb', 'mountAccessLevel', 'updatedAt'
+        ]);
+      allow delete: if isOwnerPath(userId) && isValidId(policyId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/gemini_threads/{threadId} {
+      allow get: if isOwnerPath(userId) && isValidId(threadId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwnerPath(userId) && isValidId(threadId) &&
+        isValidGeminiThread(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerPath(userId) && isValidId(threadId) &&
+        isValidGeminiThread(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'model', 'sparkId', 'mode', 'messagesJson', 'engramSummary', 'canvasTitle', 'canvasLanguage', 'canvasCode', 'sourceAccountEmail', 'messageCount', 'updatedAt'
+        ]);
+      allow delete: if isOwnerPath(userId) && isValidId(threadId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/gemini_sparks/{sparkId} {
+      allow get: if isOwnerPath(userId) && isValidId(sparkId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwnerPath(userId) && isValidId(sparkId) &&
+        isValidGeminiSpark(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerPath(userId) && isValidId(sparkId) &&
+        isValidGeminiSpark(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'systemPrompt', 'defaultMode', 'connectedSources', 'updatedAt'
+        ]);
+      allow delete: if isOwnerPath(userId) && isValidId(sparkId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/gaia_series_accounts/{accountId} {
+      allow get: if isOwnerPath(userId) && isValidId(accountId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwnerPath(userId) && isValidId(accountId) &&
+        isValidGaiaSeriesAccount(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerPath(userId) && isValidId(accountId) &&
+        isValidGaiaSeriesAccount(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'seriesRole', 'sharedFolderLabel', 'includeInSingularity', 'indexedFileCount', 'driveDigest', 'updatedAt'
+        ]);
+      allow delete: if isOwnerPath(userId) && isValidId(accountId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/gaia_app_config/{configId} {
+      allow get: if isOwnerPath(userId) && isValidId(configId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwnerPath(userId) && isValidId(configId) &&
+        isValidGaiaLiveAppConfig(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerPath(userId) && isValidId(configId) &&
+        isValidGaiaLiveAppConfig(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'appTitle', 'appSubtitle', 'accentTheme', 'density', 'defaultTab', 'pinnedTabs', 'hiddenTabs', 'thoughtProfile', 'customWidgetTitle', 'customWidgetHtml', 'lastModifiedBy', 'lastMutationNote', 'revision', 'updatedAt'
+        ]);
+      allow delete: if isOwnerPath(userId) && isValidId(configId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/gaia_packages/{packageId} {
+      allow get: if isOwnerPath(userId) && isValidId(packageId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwnerPath(userId) && isValidId(packageId) &&
+        isValidGaiaPackage(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerPath(userId) && isValidId(packageId) &&
+        isValidGaiaPackage(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'slug', 'version', 'description', 'detectedType', 'installStatus', 'entryPoint', 'universalEntry', 'targetAdapters', 'fileCount', 'totalBytes', 'redactionCount', 'sha256', 'configJson', 'structureMapJson', 'updatedAt'
+        ]);
+      allow delete: if isOwnerPath(userId) && isValidId(packageId) && existing().ownerId == request.auth.uid;
     }
   }
 }

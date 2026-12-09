@@ -1,19 +1,37 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import JSZip from 'jszip';
+import { getApps } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
 import {
+  Check,
   CheckCircle2,
+  Copy,
   Download,
+  ExternalLink,
   FileCode2,
   GitBranch,
   Github,
+  KeyRound,
   LogOut,
   Plus,
+  RefreshCw,
   Send,
   Terminal,
   Trash2,
   UploadCloud,
+  X,
 } from 'lucide-react';
 import { GeneratedProjectFile, ScannedArtifact } from '../types/forensics';
+import {
+  encodeReversedSeq2SeqVector,
+  openZenithBroadcastChannel,
+  ZenithSilentDriftEngine,
+} from '../utils/zenithSeq2SeqChannel';
+import {
+  formatBytes,
+  getRuntimeLabel,
+  UniversalPackageManifest,
+} from '../utils/universalPackageEngine';
 
 interface XjtermStudioViewProps {
   artifacts: ScannedArtifact[];
@@ -24,6 +42,11 @@ interface XjtermStudioViewProps {
   onUpdateProject: (name: string, files: GeneratedProjectFile[]) => void;
   onUpdateSnippets: (snippets: string[]) => void;
   onSaveZipToDrive: (filename: string, blob: Blob) => Promise<void>;
+  installedPackages?: UniversalPackageManifest[];
+  onPkgRun?: (packageId: string) => void;
+  onPkgConfig?: (packageId: string, key: string, value: string) => Promise<string>;
+  onPkgExport?: (packageId: string) => Promise<string>;
+  onPkgRemove?: (packageId: string) => Promise<string>;
 }
 
 interface TerminalLine {
@@ -57,6 +80,11 @@ export const XjtermStudioView: React.FC<XjtermStudioViewProps> = ({
   onUpdateProject,
   onUpdateSnippets,
   onSaveZipToDrive,
+  installedPackages = [],
+  onPkgRun,
+  onPkgConfig,
+  onPkgExport,
+  onPkgRemove,
 }) => {
   const [engineMode, setEngineMode] = useState<'gemini' | 'ollama'>('gemini');
   const [ollamaUrl, setOllamaUrl] = useState('http://localhost:11434');
@@ -88,7 +116,28 @@ export const XjtermStudioView: React.FC<XjtermStudioViewProps> = ({
   const [ghSessionToken, setGhSessionToken] = useState<string | null>(null);
   const [ghUser, setGhUser] = useState<GitHubUser | null>(null);
   const [ghConfigured, setGhConfigured] = useState<boolean>(false);
+  const [ghServerTokenConfigured, setGhServerTokenConfigured] = useState<boolean>(false);
+  const [ghClientId, setGhClientId] = useState<string | null>(null);
   const [ghCallbackUrl, setGhCallbackUrl] = useState<string>('');
+  const [pendingAuth, setPendingAuth] = useState<{
+    url: string;
+    redirectUri: string;
+    state: string;
+    isGitHubApp: boolean;
+    clientId: string;
+  } | null>(null);
+  const [pendingDeviceAuth, setPendingDeviceAuth] = useState<{
+    flowId: string;
+    userCode: string;
+    verificationUri: string;
+    expiresAt: number;
+    interval: number;
+    clientId: string;
+    isGitHubApp: boolean;
+  } | null>(null);
+  const [copiedDeviceCode, setCopiedDeviceCode] = useState(false);
+  const [isStartingDeviceLogin, setIsStartingDeviceLogin] = useState(false);
+  const [isConnectingServerToken, setIsConnectingServerToken] = useState(false);
   const [ghRepos, setGhRepos] = useState<GitHubRepo[]>([]);
   const [selectedRepo, setSelectedRepo] = useState('');
   const [createNewRepo, setCreateNewRepo] = useState(true);
@@ -104,10 +153,30 @@ export const XjtermStudioView: React.FC<XjtermStudioViewProps> = ({
   } | null>(null);
 
   const terminalEndRef = useRef<HTMLDivElement | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+  const devicePollTimerRef = useRef<number | null>(null);
+  const zenithEngineRef = useRef<ZenithSilentDriftEngine>(new ZenithSilentDriftEngine());
+
+  const stopOAuthPolling = useCallback(() => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    if (devicePollTimerRef.current !== null) {
+      window.clearTimeout(devicePollTimerRef.current);
+      devicePollTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     terminalEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [lines]);
+
+  useEffect(() => {
+    return () => {
+      stopOAuthPolling();
+    };
+  }, [stopOAuthPolling]);
 
   useEffect(() => {
     if (projectFiles.length > 0 && !projectFiles.some((f) => f.path === selectedFilePath)) {
@@ -119,51 +188,14 @@ export const XjtermStudioView: React.FC<XjtermStudioViewProps> = ({
     setNewRepoName(projectName || 'nexus-synth-project');
   }, [projectName]);
 
-  // Check GitHub OAuth configuration status
-  useEffect(() => {
-    void (async () => {
-      try {
-        const res = await fetch('/api/github/status');
-        if (res.ok) {
-          const data = (await res.json()) as {
-            configured: boolean;
-            callbackUrl: string;
-          };
-          setGhConfigured(data.configured);
-          setGhCallbackUrl(data.callbackUrl);
-        }
-      } catch {
-        // Ignore transient startup status check error
-      }
-    })();
-  }, []);
-
-  // Listen for GitHub OAuth popup completion
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) {
-        return;
-      }
-      if (event.data?.type === 'GITHUB_OAUTH_SUCCESS' && event.data.sessionToken) {
-        const token = String(event.data.sessionToken);
-        setGhSessionToken(token);
-        setGhUser(event.data.user as GitHubUser);
-        appendLine('ok', `GitHub connected as @${event.data.user?.login}.`);
-        void loadGitHubRepos(token);
-      }
-    };
-    window.addEventListener('message', handleMessage);
-    return () => window.removeEventListener('message', handleMessage);
-  }, []);
-
-  const appendLine = (kind: TerminalLine['kind'], text: string) => {
+  const appendLine = useCallback((kind: TerminalLine['kind'], text: string) => {
     setLines((prev) => [
       ...prev,
       { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, kind, text },
     ]);
-  };
+  }, []);
 
-  const loadGitHubRepos = async (token: string) => {
+  const loadGitHubRepos = useCallback(async (token: string) => {
     try {
       const res = await fetch('/api/github/repos', {
         headers: { Authorization: `Bearer ${token}` },
@@ -177,20 +209,139 @@ export const XjtermStudioView: React.FC<XjtermStudioViewProps> = ({
     } catch {
       // ignore
     }
-  };
+  }, []);
+
+  const completeGitHubAuth = useCallback(
+    (token: string, user: GitHubUser, sourceLabel?: string) => {
+      stopOAuthPolling();
+      setPendingAuth(null);
+      setPendingDeviceAuth(null);
+      setGhSessionToken(token);
+      setGhUser(user);
+      appendLine(
+        'ok',
+        `✓ Logged in to github.com as @${user.login}${sourceLabel ? ` (${sourceLabel})` : ''} — GitHub session & repositories assigned.`
+      );
+      void loadGitHubRepos(token);
+    },
+    [appendLine, loadGitHubRepos, stopOAuthPolling]
+  );
+
+  // Check GitHub OAuth & server token configuration status
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch('/api/github/status');
+        if (res.ok) {
+          const data = (await res.json()) as {
+            configured: boolean;
+            serverTokenConfigured?: boolean;
+            clientId?: string | null;
+            isGitHubApp?: boolean;
+            callbackUrl: string;
+          };
+          setGhConfigured(data.configured);
+          setGhServerTokenConfigured(Boolean(data.serverTokenConfigured));
+          setGhClientId(data.clientId ?? null);
+          setGhCallbackUrl(data.callbackUrl);
+        }
+      } catch {
+        // Ignore transient startup status check error
+      }
+    })();
+  }, []);
+
+  // Listen for GitHub OAuth popup completion across dev/shared preview origins
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      const isTrustedOrigin =
+        event.origin === window.location.origin ||
+        /^https:\/\/[a-z0-9-]+\.run\.app$/i.test(event.origin) ||
+        /^http:\/\/localhost:\d+$/.test(event.origin);
+      if (!isTrustedOrigin) {
+        return;
+      }
+      if (event.data?.type === 'GITHUB_OAUTH_SUCCESS' && event.data.sessionToken && event.data.user) {
+        completeGitHubAuth(
+          String(event.data.sessionToken),
+          event.data.user as GitHubUser,
+          'OAuth popup'
+        );
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [completeGitHubAuth]);
+
+  const startOAuthPolling = useCallback(
+    (state: string) => {
+      stopOAuthPolling();
+      const startedAt = Date.now();
+      pollTimerRef.current = window.setInterval(() => {
+        if (Date.now() - startedAt > 3 * 60 * 1000) {
+          stopOAuthPolling();
+          setPendingAuth(null);
+          appendLine('err', 'GitHub authorization timed out after 3 minutes. Click Connect GitHub to retry.');
+          return;
+        }
+        void (async () => {
+          try {
+            const res = await fetch(`/api/github/oauth-poll?state=${encodeURIComponent(state)}`);
+            if (!res.ok) return;
+            const data = (await res.json()) as {
+              status: 'pending' | 'completed' | 'error' | 'expired' | 'invalid';
+              sessionToken?: string;
+              user?: GitHubUser;
+              error?: string;
+            };
+            if (data.status === 'completed' && data.sessionToken && data.user) {
+              completeGitHubAuth(data.sessionToken, data.user, 'OAuth verified');
+            } else if (data.status === 'error' || data.status === 'expired' || data.status === 'invalid') {
+              stopOAuthPolling();
+              setPendingAuth(null);
+              appendLine('err', data.error || 'GitHub authorization did not complete.');
+            }
+          } catch {
+            // Keep polling on transient network hiccup
+          }
+        })();
+      }, 1500);
+    },
+    [appendLine, completeGitHubAuth, stopOAuthPolling]
+  );
 
   const handleConnectGitHub = async () => {
     try {
       const res = await fetch('/api/github/auth-url');
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) {
+      const data = (await res.json()) as {
+        url?: string;
+        redirectUri?: string;
+        state?: string;
+        isGitHubApp?: boolean;
+        clientId?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.url || !data.state) {
         appendLine('err', data.error || 'GitHub OAuth is not configured on the server.');
         return;
       }
-      const popup = window.open(data.url, 'github_oauth_popup', 'width=640,height=720');
-      if (!popup) {
-        appendLine('err', 'Popup blocked by browser. Allow popups to sign into GitHub.');
+      if (!data.url.startsWith('https://github.com/login/oauth/authorize')) {
+        appendLine('err', 'Unexpected GitHub authorization URL returned by server.');
+        return;
       }
+
+      setPendingAuth({
+        url: data.url,
+        redirectUri: data.redirectUri || ghCallbackUrl,
+        state: data.state,
+        isGitHubApp: Boolean(data.isGitHubApp),
+        clientId: data.clientId || ghClientId || '',
+      });
+      startOAuthPolling(data.state);
+      appendLine(
+        'out',
+        'GitHub authorization link ready — click "Open GitHub Authorization" above to approve in a new tab. Nexus Studio will connect automatically once GitHub redirects back.'
+      );
     } catch (err) {
       appendLine(
         'err',
@@ -199,7 +350,158 @@ export const XjtermStudioView: React.FC<XjtermStudioViewProps> = ({
     }
   };
 
+  const scheduleDevicePoll = useCallback(
+    (flowId: string, intervalSeconds: number) => {
+      if (devicePollTimerRef.current !== null) {
+        window.clearTimeout(devicePollTimerRef.current);
+      }
+      devicePollTimerRef.current = window.setTimeout(() => {
+        void (async () => {
+          try {
+            const res = await fetch('/api/github/device/poll', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ flowId }),
+            });
+            const data = (await res.json()) as {
+              status: 'pending' | 'completed' | 'error' | 'expired' | 'invalid';
+              interval?: number;
+              sessionToken?: string;
+              user?: GitHubUser;
+              error?: string;
+            };
+            if (data.status === 'completed' && data.sessionToken && data.user) {
+              completeGitHubAuth(data.sessionToken, data.user, 'gh auth login');
+              return;
+            }
+            if (data.status === 'pending') {
+              const nextInterval = Math.max(5, Number(data.interval) || intervalSeconds);
+              scheduleDevicePoll(flowId, nextInterval);
+              return;
+            }
+            stopOAuthPolling();
+            setPendingDeviceAuth(null);
+            appendLine('err', data.error || 'GitHub CLI device login did not complete.');
+          } catch {
+            // Retry cleanly on transient hiccup
+            scheduleDevicePoll(flowId, Math.max(5, intervalSeconds));
+          }
+        })();
+      }, Math.max(5, intervalSeconds) * 1000);
+    },
+    [appendLine, completeGitHubAuth, stopOAuthPolling]
+  );
+
+  const handleStartGhCliLogin = async () => {
+    setIsStartingDeviceLogin(true);
+    stopOAuthPolling();
+    setPendingAuth(null);
+    appendLine('out', '? What account do you want to log into? GitHub.com');
+    appendLine('out', '? How would you like to authenticate GitHub CLI? Login with a one-time code (Device Flow)');
+    try {
+      const res = await fetch('/api/github/device/start', {
+        method: 'POST',
+      });
+      const data = (await res.json()) as {
+        flowId?: string;
+        userCode?: string;
+        verificationUri?: string;
+        expiresIn?: number;
+        interval?: number;
+        clientId?: string;
+        isGitHubApp?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.flowId || !data.userCode || !data.verificationUri) {
+        appendLine('err', data.error || 'Unable to start gh auth login device flow.');
+        return;
+      }
+      if (!data.verificationUri.startsWith('https://github.com/')) {
+        appendLine('err', 'Unexpected GitHub device verification URI returned by server.');
+        return;
+      }
+
+      const interval = Math.max(5, Number(data.interval) || 5);
+      setCopiedDeviceCode(false);
+      setPendingDeviceAuth({
+        flowId: data.flowId,
+        userCode: data.userCode,
+        verificationUri: data.verificationUri,
+        expiresAt: Date.now() + (Number(data.expiresIn) || 900) * 1000,
+        interval,
+        clientId: data.clientId || ghClientId || '',
+        isGitHubApp: Boolean(data.isGitHubApp),
+      });
+
+      appendLine('ok', `! First copy your one-time code: ${data.userCode}`);
+      appendLine(
+        'out',
+        `Open ${data.verificationUri} (button above) and enter ${data.userCode}. Waiting for GitHub to confirm and auto-assign your session...`
+      );
+      scheduleDevicePoll(data.flowId, interval);
+    } catch (err) {
+      appendLine(
+        'err',
+        err instanceof Error ? err.message : 'Unable to start gh auth login.'
+      );
+    } finally {
+      setIsStartingDeviceLogin(false);
+    }
+  };
+
+  const handleCopyDeviceCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedDeviceCode(true);
+      window.setTimeout(() => setCopiedDeviceCode(false), 2000);
+    } catch {
+      appendLine('out', `One-time code: ${code}`);
+    }
+  };
+
+  const handleConnectServerToken = async () => {
+    setIsConnectingServerToken(true);
+    try {
+      const apps = getApps();
+      const firebaseUser = apps.length > 0 ? getAuth(apps[0]).currentUser : null;
+      const idToken = firebaseUser ? await firebaseUser.getIdToken() : null;
+      if (!idToken) {
+        appendLine(
+          'err',
+          'Sign in with Google first (top bar) to connect using the server GITHUB_TOKEN.'
+        );
+        return;
+      }
+      const res = await fetch('/api/github/connect-server-token', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+        },
+      });
+      const data = (await res.json()) as {
+        sessionToken?: string;
+        user?: GitHubUser;
+        error?: string;
+      };
+      if (!res.ok || !data.sessionToken || !data.user) {
+        appendLine('err', data.error || 'Unable to connect using server GITHUB_TOKEN.');
+        return;
+      }
+      completeGitHubAuth(data.sessionToken, data.user, 'server token');
+    } catch (err) {
+      appendLine(
+        'err',
+        err instanceof Error ? err.message : 'Server GitHub token connection failed.'
+      );
+    } finally {
+      setIsConnectingServerToken(false);
+    }
+  };
+
   const handleDisconnectGitHub = async () => {
+    stopOAuthPolling();
+    setPendingAuth(null);
+    setPendingDeviceAuth(null);
     if (ghSessionToken) {
       await fetch('/api/github/logout', {
         method: 'POST',
@@ -318,8 +620,185 @@ export const XjtermStudioView: React.FC<XjtermStudioViewProps> = ({
     if (lower === 'help') {
       appendLine(
         'out',
-        'Commands: help | clear | ls | status | enclave | cat <path> | synth <prompt> | git status | git push | export zip'
+        'Commands: help | clear | ls | status | enclave | cat <path> | synth <prompt> | pkg list | pkg info <id> | pkg inspect <id> | pkg run <id> | pkg config <id> <key> <val> | pkg export <id> | pkg remove <id> | gh auth login | gh auth status | gh auth logout | gh repo list | seq2seq <text> | zenith [text] | git status | git push | export zip'
       );
+      return;
+    }
+    if (lower === 'pkg' || lower.startsWith('pkg ')) {
+      const parts = raw.split(/\s+/).filter(Boolean);
+      const sub = (parts[1] || 'list').toLowerCase();
+      const targetQuery = parts[2] || '';
+      const findPkg = (queryStr: string): UniversalPackageManifest | undefined => {
+        const q = queryStr.toLowerCase();
+        return installedPackages.find(
+          (p) => p.id.toLowerCase() === q || p.slug.toLowerCase() === q || p.name.toLowerCase().includes(q)
+        );
+      };
+
+      if (sub === 'list' || sub === 'ls') {
+        if (installedPackages.length === 0) {
+          appendLine('out', '[pkg] No universal packages installed yet. Open the Package Manager tab to install a .zip archive.');
+          return;
+        }
+        appendLine('ok', `[pkg] ${installedPackages.length} universal package(s) installed:`);
+        installedPackages.forEach((p) => {
+          appendLine(
+            'out',
+            `  ${p.slug} (v${p.version}) · ${getRuntimeLabel(p.detectedType)} · ${p.fileCount} files · ${formatBytes(p.totalBytes)} · sha256:${p.sha256.slice(0, 10)}`
+          );
+        });
+        return;
+      }
+
+      if (!targetQuery) {
+        appendLine('err', `[pkg] Missing package slug or id. Usage: pkg ${sub} <slug|id>`);
+        return;
+      }
+
+      const matched = findPkg(targetQuery);
+      if (!matched) {
+        appendLine('err', `[pkg] Package "${targetQuery}" not found. Run "pkg list" to see installed packages.`);
+        return;
+      }
+
+      if (sub === 'info') {
+        appendLine('ok', `[pkg] ${matched.name} (${matched.slug}) v${matched.version}`);
+        appendLine('out', `  id: ${matched.id} | runtime: ${getRuntimeLabel(matched.detectedType)} | status: ${matched.installStatus}`);
+        appendLine('out', `  entry: ${matched.entryPoint} -> ${matched.universalEntry} | sha256: ${matched.sha256}`);
+        const envKeys = Object.keys(matched.config.envVars || {});
+        appendLine('out', `  adapters: ${matched.targetAdapters.join(', ')} | env keys: ${envKeys.length ? envKeys.join(', ') : '(none)'}`);
+        return;
+      }
+
+      if (sub === 'inspect') {
+        appendLine('ok', `[pkg] Structural remap for ${matched.slug} (${matched.structureMap.length} files):`);
+        matched.structureMap.slice(0, 16).forEach((entry) => {
+          appendLine('out', `  ${entry.originalPath}  ->  ${entry.universalPath} (${formatBytes(entry.byteSize)})`);
+        });
+        if (matched.structureMap.length > 16) {
+          appendLine('out', `  ... and ${matched.structureMap.length - 16} more mapped file(s).`);
+        }
+        return;
+      }
+
+      if (sub === 'run') {
+        if (!onPkgRun) {
+          appendLine('err', '[pkg] Universal runner bridge is unavailable.');
+          return;
+        }
+        appendLine('ok', `[pkg] Launching universal instance "${matched.name}" in sandbox runner...`);
+        onPkgRun(matched.id);
+        return;
+      }
+
+      if (sub === 'config') {
+        const key = parts[3];
+        const value = parts.slice(4).join(' ');
+        if (!key) {
+          appendLine('err', '[pkg] Usage: pkg config <slug|id> <KEY> <VALUE>');
+          return;
+        }
+        if (!onPkgConfig) {
+          appendLine('err', '[pkg] Package config bridge is unavailable.');
+          return;
+        }
+        try {
+          const msg = await onPkgConfig(matched.id, key, value);
+          appendLine('ok', `[pkg] ${msg}`);
+        } catch (err) {
+          appendLine('err', `[pkg] Config update failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        return;
+      }
+
+      if (sub === 'export') {
+        if (!onPkgExport) {
+          appendLine('err', '[pkg] Export bridge is unavailable.');
+          return;
+        }
+        try {
+          const msg = await onPkgExport(matched.id);
+          appendLine('ok', `[pkg] ${msg}`);
+        } catch (err) {
+          appendLine('err', `[pkg] Export failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        return;
+      }
+
+      if (sub === 'remove' || sub === 'rm' || sub === 'uninstall') {
+        if (!onPkgRemove) {
+          appendLine('err', '[pkg] Uninstall bridge is unavailable.');
+          return;
+        }
+        try {
+          const msg = await onPkgRemove(matched.id);
+          appendLine('ok', `[pkg] ${msg}`);
+        } catch (err) {
+          appendLine('err', `[pkg] Uninstall failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        return;
+      }
+
+      appendLine('err', `[pkg] Unknown subcommand "${sub}". Try: pkg list | info | inspect | run | config | export | remove`);
+      return;
+    }
+    if (lower.startsWith('seq2seq ') || lower === 'zenith' || lower.startsWith('zenith ')) {
+      const payloadText = lower.startsWith('seq2seq ')
+        ? raw.slice(8).trim()
+        : raw.slice(6).trim();
+      const encoded = encodeReversedSeq2SeqVector(payloadText || 'ABC');
+      const result = await zenithEngineRef.current.runSilent(payloadText || undefined, 'xjterm');
+      const bc = openZenithBroadcastChannel();
+      bc.postResult(result);
+      bc.close();
+      appendLine(
+        'ok',
+        `[zenith] Reversed LSTM Seq2Seq encoded (${encoded.reversedTokens.length} token(s)) -> broadcast on BroadcastChannel("zenith").`
+      );
+      appendLine(
+        'out',
+        `  reversed: [${encoded.reversedTokens.slice(0, 12).join(' ')}] | vector[0..5]: [${result.vectorPreview.join(', ')}]`
+      );
+      appendLine(
+        'out',
+        `  drift: ${result.drift >= 0 ? '+' : ''}${result.drift} rad | cosSim: ${result.cosineSimilarity} | beamCoherence: ${encoded.beamScoreEstimate} | digest: ${result.digestHex}`
+      );
+      return;
+    }
+    if (lower === 'gh auth login' || lower === 'gh login') {
+      await handleStartGhCliLogin();
+      return;
+    }
+    if (lower === 'gh auth status') {
+      if (ghUser) {
+        appendLine(
+          'ok',
+          `github.com — ✓ Logged in as @${ghUser.login} (${ghRepos.length} repo(s) loaded${ghClientId ? ` · Client ID: ${ghClientId}` : ''})`
+        );
+      } else {
+        appendLine(
+          'out',
+          `github.com — Not logged in. Run "gh auth login" to sign in via one-time device code${ghClientId ? ` (Client ID: ${ghClientId})` : ''}.`
+        );
+      }
+      return;
+    }
+    if (lower === 'gh auth logout') {
+      await handleDisconnectGitHub();
+      return;
+    }
+    if (lower === 'gh repo list') {
+      if (!ghUser) {
+        appendLine('err', 'Not logged into GitHub. Run "gh auth login" first.');
+        return;
+      }
+      if (ghRepos.length === 0) {
+        appendLine('out', 'No repositories returned for this session yet.');
+      } else {
+        ghRepos.slice(0, 20).forEach((r) =>
+          appendLine('out', `  ${r.full_name}  [${r.private ? 'private' : 'public'}]  (${r.default_branch})`)
+        );
+      }
       return;
     }
     if (lower === 'clear') {
@@ -501,14 +980,36 @@ export const XjtermStudioView: React.FC<XjtermStudioViewProps> = ({
               <LogOut className="w-3 h-3 text-slate-400" />
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={() => void handleConnectGitHub()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-slate-900 text-white rounded-md hover:bg-slate-800 cursor-pointer"
-            >
-              <Github className="w-3.5 h-3.5" />
-              <span>Connect GitHub</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {ghServerTokenConfigured && (
+                <button
+                  type="button"
+                  disabled={isConnectingServerToken}
+                  onClick={() => void handleConnectServerToken()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-slate-300 text-slate-800 rounded-md hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>{isConnectingServerToken ? 'Connecting...' : 'Use Server Token'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={isStartingDeviceLogin}
+                onClick={() => void handleStartGhCliLogin()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-slate-300 text-slate-900 rounded-md hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+              >
+                <Terminal className="w-3.5 h-3.5 text-emerald-700" />
+                <span className="font-mono">{isStartingDeviceLogin ? 'Starting...' : 'gh auth login'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConnectGitHub()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-slate-900 text-white rounded-md hover:bg-slate-800 cursor-pointer"
+              >
+                <Github className="w-3.5 h-3.5" />
+                <span>Connect GitHub</span>
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -536,15 +1037,125 @@ export const XjtermStudioView: React.FC<XjtermStudioViewProps> = ({
         </div>
       )}
 
-      {!ghConfigured && !ghUser && (
+      {pendingDeviceAuth && !ghUser && (
+        <div className="bg-slate-950 text-slate-100 border border-slate-800 rounded-md px-4 py-4 text-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-mono font-semibold text-emerald-400">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              <span>gh auth login — Waiting for GitHub Device Verification</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                stopOAuthPolling();
+                setPendingDeviceAuth(null);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs text-slate-300 hover:text-white border border-slate-700 bg-slate-900 rounded-md cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Cancel</span>
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900 border border-slate-800 rounded-md px-4 py-3">
+            <div>
+              <div className="text-[11px] text-slate-400 uppercase tracking-wider">
+                One-Time Device Code
+              </div>
+              <div className="mt-1 font-mono text-xl font-semibold tracking-[0.18em] text-white select-all">
+                {pendingDeviceAuth.userCode}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopyDeviceCode(pendingDeviceAuth.userCode)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 rounded-md cursor-pointer"
+              >
+                {copiedDeviceCode ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Code</span>
+                  </>
+                )}
+              </button>
+              <a
+                href={pendingDeviceAuth.verificationUri}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-md"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open github.com/login/device</span>
+              </a>
+            </div>
+          </div>
+          <p className="text-slate-400 leading-relaxed">
+            Copy the code above, open <span className="font-mono text-slate-200">{pendingDeviceAuth.verificationUri}</span>, and authorize. No callback URL is needed — Nexus Studio automatically assigns your GitHub session and loads your repositories as soon as you approve.
+          </p>
+        </div>
+      )}
+
+      {pendingAuth && !ghUser && (
+        <div className="bg-slate-50 border border-slate-300 rounded-md px-4 py-3.5 text-xs text-slate-800 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-semibold text-slate-900">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-teal-700" />
+              <span>Waiting for GitHub Authorization</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <a
+                href={pendingAuth.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-md hover:bg-slate-800"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open GitHub Authorization</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  stopOAuthPolling();
+                  setPendingAuth(null);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-600 hover:text-slate-900 border border-slate-200 bg-white rounded-md cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Cancel</span>
+              </button>
+            </div>
+          </div>
+          <p className="text-slate-600 leading-relaxed">
+            Click <span className="font-medium text-slate-900">Open GitHub Authorization</span> to approve in a new browser tab. Once GitHub redirects back, this workspace connects automatically without needing a popup bridge.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 border-t border-slate-200 font-mono text-[11px] text-slate-600">
+            <div>
+              <span className="text-slate-400">Active Client ID ({pendingAuth.isGitHubApp ? 'GitHub App' : 'OAuth App'}): </span>
+              <span className="text-slate-900 break-all">{pendingAuth.clientId}</span>
+            </div>
+            <div>
+              <span className="text-slate-400">Callback URL: </span>
+              <span className="text-slate-900 break-all">{pendingAuth.redirectUri}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!ghConfigured && !ghServerTokenConfigured && !ghUser && (
         <div className="bg-amber-50/70 border border-amber-200 rounded-md px-4 py-3 text-xs text-amber-950 leading-relaxed">
-          <span className="font-semibold">GitHub OAuth Setup: </span>
-          To publish repositories directly, create a GitHub OAuth App with callback URL{' '}
+          <span className="font-semibold">GitHub Setup: </span>
+          To publish repositories directly, register callback URL{' '}
           <span className="font-mono break-all">
             {ghCallbackUrl || `${window.location.origin}/auth/github/callback`}
           </span>{' '}
-          and add <span className="font-mono">GITHUB_CLIENT_ID</span> and{' '}
-          <span className="font-mono">GITHUB_CLIENT_SECRET</span> in Settings → Secrets. You can still synthesize projects and export ZIP bundles or save to Google Drive immediately.
+          on your GitHub App / OAuth App and add <span className="font-mono">GITHUB_CLIENT_ID</span> and{' '}
+          <span className="font-mono">GITHUB_CLIENT_SECRET</span> (or a personal access token as{' '}
+          <span className="font-mono">GITHUB_TOKEN</span>) in Settings → Secrets. You can still synthesize projects and export ZIP bundles or save to Google Drive immediately.
         </div>
       )}
 

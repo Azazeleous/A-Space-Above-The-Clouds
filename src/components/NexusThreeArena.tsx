@@ -30,6 +30,11 @@ import {
   FfeeStage,
 } from '../utils/ffeeHamiltonianEngine';
 import { CompiledNotebookDoc } from '../utils/notebookCompiler';
+import {
+  openZenithBroadcastChannel,
+  ZenithSilentDriftEngine,
+  ZenithSilentDriftResult,
+} from '../utils/zenithSeq2SeqChannel';
 import { FfeeArenaStudioPanel, FfeePanelTab } from './FfeeArenaStudioPanel';
 
 type ArenaMode = 'ffee' | 'game' | 'explorer';
@@ -624,10 +629,46 @@ export const NexusThreeArena: React.FC<NexusThreeArenaProps> = ({
   const activeStageIdxRef = useRef<number>(0);
   const isFfeePlayingRef = useRef<boolean>(true);
   const ffeeRevisionRef = useRef<number>(1);
+  const zenithTargetZRef = useRef<number>(0);
+  const zenithCurrentZRef = useRef<number>(0);
+  const [zenithDrift, setZenithDrift] = useState<ZenithSilentDriftResult | null>(null);
 
   modeRef.current = arenaMode;
   moodRef.current = lightingMood;
   explodeRef.current = explodeFactor;
+
+  // 5-second reversed-input Seq2Seq silent drift pulse + BroadcastChannel("zenith") sync
+  useEffect(() => {
+    const engine = new ZenithSilentDriftEngine();
+    const channel = openZenithBroadcastChannel((incoming) => {
+      zenithTargetZRef.current += incoming.drift;
+      setZenithDrift(incoming);
+    });
+
+    let active = true;
+    const executeSilentPulse = async () => {
+      const stages = procedureRef.current.stages;
+      const stage = stages[activeStageIdxRef.current % Math.max(1, stages.length)];
+      const seqContext = stage
+        ? `${stage.label} ${stage.genus} ${stage.plainExplanation}`
+        : undefined;
+      const result = await engine.runSilent(seqContext, 'nexus-three-arena');
+      if (!active) return;
+      zenithTargetZRef.current += result.drift;
+      setZenithDrift(result);
+      channel.postResult(result);
+    };
+
+    const timerId = window.setInterval(() => {
+      void executeSilentPulse();
+    }, 5000);
+
+    return () => {
+      active = false;
+      window.clearInterval(timerId);
+      channel.close();
+    };
+  }, []);
   mutedRef.current = muted;
   procedureRef.current = procedure;
   reportRef.current = report;
@@ -1528,6 +1569,13 @@ export const NexusThreeArena: React.FC<NexusThreeArenaProps> = ({
         }
         quantumRose.rotation.x = waveTime * 0.55;
         quantumRose.rotation.y = waveTime * 0.85;
+        zenithCurrentZRef.current = THREE.MathUtils.damp(
+          zenithCurrentZRef.current,
+          zenithTargetZRef.current,
+          4.5,
+          dt
+        );
+        quantumRose.rotation.z = zenithCurrentZRef.current;
         quantumRose.position.y = 5.3 + Math.sin(waveTime * 1.8) * 0.22 + currentExplode * 1.5;
 
         // 3. Animate Binary Ledger Stage Pillars (active node glows & elevates)
@@ -1897,6 +1945,18 @@ export const NexusThreeArena: React.FC<NexusThreeArenaProps> = ({
                   <span className="text-sky-300">{report.headHash.slice(0, 10)}…</span>
                 </div>
               </>
+            )}
+            {zenithDrift && (
+              <div
+                className="hidden lg:block"
+                title={`BroadcastChannel("zenith") · cos=${zenithDrift.cosineSimilarity} · reversed: ${zenithDrift.reversedPreview.join(' ')}`}
+              >
+                <span className="text-slate-400 mr-1">ZENITH Z</span>
+                <span className="text-amber-300">
+                  {zenithDrift.cumulativeDrift >= 0 ? '+' : ''}
+                  {zenithDrift.cumulativeDrift.toFixed(3)} rad
+                </span>
+              </div>
             )}
             <button
               type="button"

@@ -257,6 +257,501 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "GaiaSecret": {
+      "title": "GaiaSecret",
+      "description": "Client-side AES-GCM encrypted environment variable or secret reference discovered from Google Drive and persisted in GemGem Memory Vault.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "envKey": {
+          "type": "string",
+          "maxLength": 140,
+          "pattern": "^[A-Z0-9_.\\-]+$"
+        },
+        "encryptedValue": {
+          "type": "string",
+          "maxLength": 16000
+        },
+        "iv": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "salt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "maskedPreview": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "sha256Fingerprint": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sourceDriveId": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "sourcePath": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "rbacScope": {
+          "type": "string",
+          "enum": ["owner_admin", "enclave_operator", "dlp_auditor", "readonly_mount"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["api_key", "oauth_secret", "endpoint_url", "device_token", "env_config"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "envKey",
+        "encryptedValue",
+        "iv",
+        "salt",
+        "maskedPreview",
+        "sha256Fingerprint",
+        "sourcePath",
+        "rbacScope",
+        "category",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EnclavePolicyConfig": {
+      "title": "EnclavePolicyConfig",
+      "description": "Owner-scoped DLP, RBAC, and automated device cache cleanup policy persisted for the Enclave Network Drive.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "defaultRole": {
+          "type": "string",
+          "enum": ["owner_admin", "enclave_operator", "dlp_auditor", "readonly_mount"]
+        },
+        "dlpMode": {
+          "type": "string",
+          "enum": ["enforce_block", "auto_redact", "audit_warn"]
+        },
+        "blockedPatterns": {
+          "type": "array",
+          "description": "Up to 20 custom DLP blocked terms or patterns"
+        },
+        "autoCleanupEnabled": {
+          "type": "boolean"
+        },
+        "cacheThresholdMb": {
+          "type": "integer"
+        },
+        "mountAccessLevel": {
+          "type": "string",
+          "enum": ["read_write", "read_only", "isolated_sync"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "defaultRole",
+        "dlpMode",
+        "blockedPatterns",
+        "autoCleanupEnabled",
+        "cacheThresholdMb",
+        "mountAccessLevel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GeminiThread": {
+      "title": "GeminiThread",
+      "description": "Persistent Gemini assistant conversation thread, memory engram summary, and live Canvas code artifact.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "sparkId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["chat", "canvas", "image_studio", "video_studio", "deep_research", "notebook", "aistudio"]
+        },
+        "messagesJson": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "engramSummary": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "canvasTitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "canvasLanguage": {
+          "type": "string",
+          "enum": ["html", "javascript", "markdown", "python", "svg"]
+        },
+        "canvasCode": {
+          "type": "string",
+          "maxLength": 64000
+        },
+        "sourceAccountEmail": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "model",
+        "mode",
+        "messagesJson",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GeminiSpark": {
+      "title": "GeminiSpark",
+      "description": "Customizable Gemini Spark persona preset with reusable instructions and connected Workspace sources.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "systemPrompt": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "defaultMode": {
+          "type": "string",
+          "enum": ["chat", "canvas", "image_studio", "video_studio", "deep_research", "notebook", "aistudio"]
+        },
+        "connectedSources": {
+          "type": "array",
+          "description": "Up to 10 connected Workspace or Memory source tags"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "description",
+        "systemPrompt",
+        "defaultMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GaiaSeriesAccount": {
+      "title": "GaiaSeriesAccount",
+      "description": "Authorized Google Workspace account roster entry for the Gaia: The Nexus Generation multi-account shared hub (metadata and Drive digest only; no OAuth tokens).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "seriesRole": {
+          "type": "string",
+          "enum": ["primary_architect", "co_author", "media_vault", "research_node", "enclave_sync"]
+        },
+        "sharedFolderLabel": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "includeInSingularity": {
+          "type": "boolean"
+        },
+        "indexedFileCount": {
+          "type": "integer"
+        },
+        "driveDigest": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "email",
+        "displayName",
+        "seriesRole",
+        "includeInSingularity",
+        "indexedFileCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GaiaLiveAppConfig": {
+      "title": "GaiaLiveAppConfig",
+      "description": "Persistent Gemini thought profile and live self-adapting application layout/theme/widget mutations.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "appTitle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "appSubtitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "accentTheme": {
+          "type": "string",
+          "enum": ["slate", "teal", "indigo", "emerald", "amber"]
+        },
+        "density": {
+          "type": "string",
+          "enum": ["comfortable", "compact"]
+        },
+        "defaultTab": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "pinnedTabs": {
+          "type": "array",
+          "description": "Up to 20 pinned navigation tab IDs"
+        },
+        "hiddenTabs": {
+          "type": "array",
+          "description": "Up to 20 hidden navigation tab IDs"
+        },
+        "thoughtProfile": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "customWidgetTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "customWidgetHtml": {
+          "type": "string",
+          "maxLength": 32000
+        },
+        "lastModifiedBy": {
+          "type": "string",
+          "enum": ["user", "gemini_model"]
+        },
+        "lastMutationNote": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "appTitle",
+        "appSubtitle",
+        "accentTheme",
+        "density",
+        "defaultTab",
+        "pinnedTabs",
+        "hiddenTabs",
+        "thoughtProfile",
+        "lastModifiedBy",
+        "revision",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GaiaPackage": {
+      "title": "GaiaPackage",
+      "description": "Owner-scoped Universal Package Manager manifest, dynamic structural remap summary, and configuration overrides.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "slug": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "detectedType": {
+          "type": "string",
+          "enum": ["web_static", "react_vite", "node_cli", "python_app", "config_pack", "universal_hybrid"]
+        },
+        "installStatus": {
+          "type": "string",
+          "enum": ["installed", "configured", "exported", "warning_redacted"]
+        },
+        "entryPoint": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "universalEntry": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "targetAdapters": {
+          "type": "array",
+          "description": "Up to 8 universal target adapter identifiers"
+        },
+        "fileCount": {
+          "type": "integer"
+        },
+        "totalBytes": {
+          "type": "integer"
+        },
+        "redactionCount": {
+          "type": "integer"
+        },
+        "sha256": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-fA-F0-9]+$"
+        },
+        "configJson": {
+          "type": "string",
+          "maxLength": 32000
+        },
+        "structureMapJson": {
+          "type": "string",
+          "maxLength": 64000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "slug",
+        "version",
+        "description",
+        "detectedType",
+        "installStatus",
+        "entryPoint",
+        "universalEntry",
+        "targetAdapters",
+        "fileCount",
+        "totalBytes",
+        "redactionCount",
+        "sha256",
+        "configJson",
+        "structureMapJson",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -275,6 +770,34 @@
     "/users/{userId}/gaia_profile/{profileId}": {
       "schema": { "$ref": "#/entities/GaiaPresenterProfile" },
       "description": "Owner-scoped learned presenter accessibility style and relayd mesh audio-ducking preferences."
+    },
+    "/users/{userId}/gaia_secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/GaiaSecret" },
+      "description": "Owner-scoped client-encrypted environment variables and secret references stored in GemGem Memory Vault."
+    },
+    "/users/{userId}/gaia_enclave_policies/{policyId}": {
+      "schema": { "$ref": "#/entities/EnclavePolicyConfig" },
+      "description": "Owner-scoped DLP, RBAC, and automated device cache cleanup policy settings."
+    },
+    "/users/{userId}/gemini_threads/{threadId}": {
+      "schema": { "$ref": "#/entities/GeminiThread" },
+      "description": "Owner-scoped persistent Gemini assistant conversation history, memory engrams, and live Canvas artifacts."
+    },
+    "/users/{userId}/gemini_sparks/{sparkId}": {
+      "schema": { "$ref": "#/entities/GeminiSpark" },
+      "description": "Owner-scoped custom Gemini Sparks persona workflows and connected Workspace presets."
+    },
+    "/users/{userId}/gaia_series_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/GaiaSeriesAccount" },
+      "description": "Owner-scoped multi-account authorized Google Workspace roster and Drive digests for Gaia: The Nexus Generation."
+    },
+    "/users/{userId}/gaia_app_config/{configId}": {
+      "schema": { "$ref": "#/entities/GaiaLiveAppConfig" },
+      "description": "Owner-scoped Gemini thought profile and live self-adapting application layout/widget mutations."
+    },
+    "/users/{userId}/gaia_packages/{packageId}": {
+      "schema": { "$ref": "#/entities/GaiaPackage" },
+      "description": "Owner-scoped Universal Package Manager registry storing package manifests, config overrides, and structural remap maps."
     }
   }
 }

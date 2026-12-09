@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { LinkedGoogleAccount } from '../utils/googleAuth';
+import { aggregateMultiAccountDrives } from '../utils/multiAccountAggregator';
 import {
   appendGoogleSheetRow,
   createCalendarEvent,
@@ -145,7 +146,9 @@ export const WorkspaceHubView: React.FC<WorkspaceHubViewProps> = ({
   onOpenLabWithCode,
 }) => {
   const [service, setService] = useState<WorkspaceService>('drive');
-  const [driveScope, setDriveScope] = useState<'my_drive' | 'shared_with_me' | 'shared_drives'>('my_drive');
+  const [driveScope, setDriveScope] = useState<
+    'my_drive' | 'shared_with_me' | 'shared_drives' | 'all_accounts'
+  >('my_drive');
   const [pinnedFolderId, setPinnedFolderId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -153,8 +156,12 @@ export const WorkspaceHubView: React.FC<WorkspaceHubViewProps> = ({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   // Per-service state
-  const [driveFiles, setDriveFiles] = useState<WorkspaceDriveItem[]>([]);
-  const [selectedDriveFile, setSelectedDriveFile] = useState<WorkspaceDriveItem | null>(null);
+  const [driveFiles, setDriveFiles] = useState<
+    Array<WorkspaceDriveItem & { accountEmail?: string }>
+  >([]);
+  const [selectedDriveFile, setSelectedDriveFile] = useState<
+    (WorkspaceDriveItem & { accountEmail?: string }) | null
+  >(null);
   const [driveFileText, setDriveFileText] = useState<string>('');
   const [readingFile, setReadingFile] = useState(false);
 
@@ -209,12 +216,23 @@ export const WorkspaceHubView: React.FC<WorkspaceHubViewProps> = ({
 
     try {
       if (service === 'drive') {
-        const files = await listWorkspaceDriveFiles(accessToken, {
-          scope: driveScope,
-          query: searchQuery,
-          folderId: driveScope === 'my_drive' && pinnedFolderId ? pinnedFolderId : undefined,
-        });
-        setDriveFiles(files);
+        if (driveScope === 'all_accounts' && linkedAccounts.length > 0) {
+          const agg = await aggregateMultiAccountDrives(linkedAccounts, {
+            query: searchQuery,
+            pageSizePerAccount: 20,
+          });
+          setDriveFiles(agg.items);
+          setStatusNotice(
+            `Aggregated ${agg.items.length} Drive files across ${agg.queriedAccounts} Gaia Series account(s).`
+          );
+        } else {
+          const files = await listWorkspaceDriveFiles(accessToken, {
+            scope: driveScope === 'all_accounts' ? 'my_drive' : driveScope,
+            query: searchQuery,
+            folderId: driveScope === 'my_drive' && pinnedFolderId ? pinnedFolderId : undefined,
+          });
+          setDriveFiles(files);
+        }
       } else if (service === 'docs') {
         const files = await listWorkspaceDriveFiles(accessToken, {
           scope: 'docs',
@@ -273,7 +291,7 @@ export const WorkspaceHubView: React.FC<WorkspaceHubViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [accessToken, driveScope, pinnedFolderId, searchQuery, service]);
+  }, [accessToken, driveScope, linkedAccounts, pinnedFolderId, searchQuery, service]);
 
   useEffect(() => {
     if (accessToken && service !== 'meet') {
@@ -281,26 +299,34 @@ export const WorkspaceHubView: React.FC<WorkspaceHubViewProps> = ({
     }
   }, [accessToken, service, driveScope, pinnedFolderId, loadActiveService]);
 
-  const handleInspectDriveFile = async (file: WorkspaceDriveItem) => {
-    if (!accessToken) return;
+  const handleInspectDriveFile = async (
+    file: WorkspaceDriveItem & { accountEmail?: string }
+  ) => {
+    const fileToken =
+      (file.accountEmail
+        ? linkedAccounts.find(
+            (a) => a.email.toLowerCase() === file.accountEmail?.toLowerCase()
+          )?.accessToken
+        : null) || accessToken;
+    if (!fileToken) return;
     setSelectedDriveFile(file);
     setError(null);
     setReadingFile(true);
     try {
       if (service === 'docs') {
-        const detail = await fetchGoogleDocDetail(accessToken, file.id);
+        const detail = await fetchGoogleDocDetail(fileToken, file.id);
         setDocDetail(detail);
       } else if (service === 'sheets') {
-        const detail = await fetchGoogleSheetDetail(accessToken, file.id);
+        const detail = await fetchGoogleSheetDetail(fileToken, file.id);
         setSheetDetail(detail);
       } else if (service === 'slides') {
-        const detail = await fetchGoogleSlideDetail(accessToken, file.id);
+        const detail = await fetchGoogleSlideDetail(fileToken, file.id);
         setSlideDetail(detail);
       } else if (service === 'forms') {
-        const detail = await fetchGoogleFormDetail(accessToken, file.id);
+        const detail = await fetchGoogleFormDetail(fileToken, file.id);
         setFormDetail(detail);
       } else {
-        const text = await readDriveTextContent(accessToken, file.id, file.mimeType);
+        const text = await readDriveTextContent(fileToken, file.id, file.mimeType);
         setDriveFileText(text);
       }
     } catch (err) {
@@ -652,6 +678,7 @@ export const WorkspaceHubView: React.FC<WorkspaceHubViewProps> = ({
                       ['my_drive', 'My Drive'],
                       ['shared_with_me', 'Shared with me'],
                       ['shared_drives', 'Shared Drives'],
+                      ['all_accounts', `All Series Accounts (${linkedAccounts.length})`],
                     ] as const
                   ).map(([id, label]) => (
                     <button

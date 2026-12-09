@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { getFirebaseIdToken, LinkedGoogleAccount } from '../utils/googleAuth';
+import { aggregateMultiAccountDrives } from '../utils/multiAccountAggregator';
 import { listWorkspaceDriveFiles, readDriveTextContent } from '../utils/workspaceClient';
 import { DEV_APP_URL, SHARED_APP_URL } from '../utils/appPackager';
 import { seededPostJson } from '../utils/seededApiClient';
@@ -28,6 +29,7 @@ import { seededPostJson } from '../utils/seededApiClient';
 type DiscoverySubTab = 'explorer' | 'plugins' | 'omni';
 
 type ExplorerProvider =
+  | { kind: 'gdrive_all' }
   | { kind: 'gdrive'; email: string }
   | { kind: 'onedrive' }
   | { kind: 'box' }
@@ -42,6 +44,7 @@ interface CloudItem {
   modifiedAt?: string;
   webUrl?: string;
   mimeType?: string;
+  accountEmail?: string;
   localFile?: File;
 }
 
@@ -250,6 +253,39 @@ export const CloudDiscoveryHubView: React.FC<CloudDiscoveryHubViewProps> = ({
       return;
     }
 
+    if (activeProvider.kind === 'gdrive_all') {
+      if (linkedAccounts.length === 0) {
+        setItems([]);
+        return;
+      }
+      setLoadingItems(true);
+      try {
+        const agg = await aggregateMultiAccountDrives(linkedAccounts, {
+          pageSizePerAccount: 20,
+        });
+        setItems(
+          agg.items.map((f) => ({
+            id: f.id,
+            name: `[${f.accountEmail}] ${f.name}`,
+            isFolder: f.mimeType === 'application/vnd.google-apps.folder',
+            size: f.size ? Number(f.size) : null,
+            modifiedAt: f.modifiedTime,
+            webUrl: f.webViewLink,
+            mimeType: f.mimeType,
+            accountEmail: f.accountEmail,
+          }))
+        );
+        setNotice(
+          `Unified ${agg.items.length} Drive items across ${agg.queriedAccounts} Gaia Series account(s).`
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to aggregate Drive accounts.');
+      } finally {
+        setLoadingItems(false);
+      }
+      return;
+    }
+
     if (activeProvider.kind === 'gdrive') {
       const acc = linkedAccounts.find(
         (a) => a.email.toLowerCase() === activeProvider.email.toLowerCase()
@@ -358,9 +394,11 @@ export const CloudDiscoveryHubView: React.FC<CloudDiscoveryHubViewProps> = ({
       let content = '';
       if (item.localFile) {
         content = (await item.localFile.text()).slice(0, 120_000);
-      } else if (activeProvider.kind === 'gdrive') {
+      } else if (activeProvider.kind === 'gdrive' || activeProvider.kind === 'gdrive_all') {
+        const targetEmail =
+          activeProvider.kind === 'gdrive' ? activeProvider.email : item.accountEmail || '';
         const acc = linkedAccounts.find(
-          (a) => a.email.toLowerCase() === activeProvider.email.toLowerCase()
+          (a) => a.email.toLowerCase() === targetEmail.toLowerCase()
         );
         if (!acc) throw new Error('Google Drive account token not active.');
         content = await readDriveTextContent(
@@ -376,7 +414,10 @@ export const CloudDiscoveryHubView: React.FC<CloudDiscoveryHubViewProps> = ({
         onSendFileToEnclave({
           name: item.name,
           content,
-          driveFileId: activeProvider.kind === 'gdrive' ? item.id : undefined,
+          driveFileId:
+            activeProvider.kind === 'gdrive' || activeProvider.kind === 'gdrive_all'
+              ? item.id
+              : undefined,
         });
       } else {
         onOpenLabWithCode({ name: item.name, content });
@@ -669,6 +710,24 @@ export const CloudDiscoveryHubView: React.FC<CloudDiscoveryHubViewProps> = ({
                 </p>
               ) : (
                 <div className="space-y-1">
+                  {linkedAccounts.length > 0 && (
+                    <button
+                      onClick={() => setActiveProvider({ kind: 'gdrive_all' })}
+                      className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 ${
+                        activeProvider.kind === 'gdrive_all'
+                          ? 'bg-slate-900 text-white font-semibold'
+                          : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Cloud className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">All Series Accounts (Unified)</span>
+                      </span>
+                      <span className="font-mono text-[10px] tabular-nums">
+                        {linkedAccounts.length}
+                      </span>
+                    </button>
+                  )}
                   {linkedAccounts.map((acc) => {
                     const active =
                       activeProvider.kind === 'gdrive' && activeProvider.email === acc.email;
