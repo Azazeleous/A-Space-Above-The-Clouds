@@ -26,6 +26,7 @@ import {
 } from './server/cloudGatewayRoutes.js';
 import { registerGaiaRoutes } from './server/gaiaRoutes.js';
 import { registerEnclaveDriveRoutes } from './server/enclaveDriveRoutes.js';
+import { registerBitcoinMinerRoutes } from './server/bitcoinMinerRoutes.js';
 import {
   registerGeminiSingularityRoutes,
   verifyFirebaseOperator,
@@ -380,6 +381,9 @@ async function startServer() {
 
   // ── Enclave Network Drive (RBAC, DLP, USB/Wireless ADB Optimization & Automated Cache Cleanup) ──
   registerEnclaveDriveRoutes(app, __dirname, getAppBaseUrl);
+
+  // ── Authenticated Bitcoin Core miner-node control plane (audit-only first milestone) ──
+  registerBitcoinMinerRoutes(app, __dirname);
 
   // ── Unified Gemini Singularity (Key-Pool Rotation, Sparks, Canvas, Media, Deep Research & AI Studio Sandbox) ──
   registerGeminiSingularityRoutes(app, __dirname);
