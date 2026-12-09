@@ -15,10 +15,13 @@ The first permitted operation is mainnet_template_audit:
 3. The worker talks to Bitcoin Core only through loopback RPC and the local cookie file.
 4. The worker checks getblockchaininfo, getnetworkinfo, and getblocktemplate with the segwit rule.
 5. Every GBT transaction's stripped txid and full wtxid are recomputed from the raw transaction bytes.
-6. Compact bits are decoded and compared with the advertised target and mainnet proof-of-work limit.
-7. The worker checks mainnet chain identity, synchronization, template fields, dependencies, duplicate txids, and witness-commitment structure.
-8. A hash-chained JSONL receipt is fsynced locally on the node.
-9. A redacted summary (no raw transactions, RPC cookie, wallet material, or private keys) is sent back to the Studio.
+6. The BIP34 coinbase is reconstructed using the template height, coinbase value, flags, extranonce, and the configured mainnet P2SH payout script.
+7. The BIP141 witness merkle root and commitment are independently reconstructed and compared with the template commitment.
+8. The complete transaction merkle root and exact 80-byte Bitcoin header are serialized using the vendored CRYPTIC consensus helpers.
+9. Compact bits are decoded and compared with the advertised target and mainnet proof-of-work limit; the zero-nonce header hash is recorded but is not treated as a candidate proof.
+10. The worker checks mainnet chain identity, synchronization, template fields, dependencies, and duplicate txids.
+11. A hash-chained JSONL receipt is fsynced locally on the node.
+12. A redacted summary (no raw transactions, RPC cookie, wallet material, or private keys) is sent back to the Studio.
 
 This milestone does NOT scan nonces, construct a candidate block, submit a block, unlock a wallet, or access wallet keys. A passing result is evidence of a live mainnet template audit, not evidence of a mined or accepted block.
 
@@ -76,6 +79,10 @@ Default local path:
 Override with NEXUS_MINER_RECEIPT_PATH. Each entry includes the predecessor hash and record hash. The agent verifies the entire existing chain before appending and refuses to continue if a prior entry is malformed or tampered with. The local receipt ledger is the durable evidence record for this first milestone.
 
 The Studio currently keeps its job queue and latest heartbeat in process memory. A server restart or multi-instance deployment can lose transient control-plane state; the worker's local receipt remains intact. A later persistence step should move job state and telemetry into the project's durable Firestore/IRDatabase layer before enabling continuous mining operations.
+
+## Consensus helper provenance
+
+The worker imports the canonical Bitcoin header, compact-target, Merkle-root, and SHA256d lane-scanner helpers vendored from Azazeleous/CRYPTIC, branch feat/thermodynamic-bitcoin-receipts, source commit df3cfe7a1605cc26f76213cd0759b293c2de7d43. Source blob IDs: bitcoin_receipt.py 1ff204ff7566b66d178f9aeaa0e562b5755d56e4; sha256d.py 8ec2c8c86450bdfbb91463e50fc003889d805990. The scanner is present for the next gated stage but is not called by this audit-only agent.
 
 ## Evidence classification
 
