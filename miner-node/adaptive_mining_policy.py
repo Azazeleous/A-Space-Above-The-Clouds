@@ -47,6 +47,8 @@ class AdaptiveMiningPolicy:
         thermal_soft_limit_c: float = 78.0,
         thermal_hard_limit_c: float = 88.0,
     ) -> None:
+        if max_workers is not None and max_workers < 1:
+            raise ValueError("max_workers must be positive")
         if min_chunk_size < 1 or max_chunk_size < min_chunk_size:
             raise ValueError("invalid chunk-size bounds")
         if target_chunk_seconds <= 0:
@@ -123,6 +125,8 @@ class AdaptiveMiningPolicy:
         chunk_size = max(self.min_chunk_size, min(self.max_chunk_size, chunk_size))
 
         proposal_accepted = False
+        if ai_proposal is not None:
+            ai_proposal = validate_ai_mining_advice(ai_proposal)
         if ai_proposal is not None and not safety_limited:
             try:
                 proposed_workers = int(ai_proposal["workers"])
@@ -157,7 +161,7 @@ def validate_ai_mining_advice(advice: dict[str, Any]) -> dict[str, Any]:
     }
     if forbidden.intersection(str(key).lower() for key in advice):
         raise ValueError("AI advice attempted to modify a consensus-controlled field")
-    allowed = {"workers", "chunk_size", "target_chunk_seconds", "reason"}
+    allowed = {"workers", "chunk_size", "reason"}
     unknown = set(advice) - allowed
     if unknown:
         raise ValueError("AI advice contains unsupported fields: " + ", ".join(sorted(unknown)))
