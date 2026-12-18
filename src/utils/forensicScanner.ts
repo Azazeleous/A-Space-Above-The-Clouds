@@ -320,7 +320,7 @@ export interface RawArtifactInput {
   lastModifiedIso: string;
   createdIso?: string;
   buffer: ArrayBuffer;
-  sourceOrigin: 'local' | 'google_drive';
+  sourceOrigin: 'local' | 'google_drive' | 'nexus_studio';
   driveFileId?: string;
   driveReportedSha256?: string;
   extraNotes?: string;
@@ -555,7 +555,8 @@ export async function scanRawArtifactReadOnly(
 }
 
 export async function scanFilesReadOnly(
-  files: File[]
+  files: File[],
+  sourceOrigin: 'local' | 'google_drive' | 'nexus_studio' = 'local'
 ): Promise<ScannedArtifact[]> {
   const results: ScannedArtifact[] = [];
 
@@ -576,7 +577,7 @@ export async function scanFilesReadOnly(
         byteSize: file.size,
         lastModifiedIso,
         buffer,
-        sourceOrigin: 'local',
+        sourceOrigin,
       },
       results.length
     );
