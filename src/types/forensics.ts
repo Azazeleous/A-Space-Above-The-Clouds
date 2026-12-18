@@ -122,7 +122,7 @@ export interface ScannedArtifact {
   sha256: string;
   driveFileId?: string;
   driveSha256Match?: boolean;
-  sourceOrigin?: 'local' | 'google_drive';
+  sourceOrigin?: 'local' | 'google_drive' | 'nexus_studio';
   evidenceClass: EvidenceClass;
   sensitivity: SensitivityLevel;
   redactionCount: number;
