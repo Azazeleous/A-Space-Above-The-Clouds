@@ -1,0 +1,29 @@
+{
+  "schema": "NEXUS-SEALED-RESEARCH-MANIFEST-V1",
+  "created_utc": "2026-12-18T07:24:09.2397368Z",
+  "repository": "machackabook/ideal-enigma",
+  "payload_scope": "research-capture.zip containing RESEARCH_CAPTURE_2026-12-18.md",
+  "source_sha256": "b08d87134210befabd5fb80b370423d26de1b912727834fe8a2df83784a8a7d1",
+  "plaintext_archive_sha256": "beb28b5c03519b6b5f30fc9f2df4877ef53aa7be6455db7e8b5064b5f6f5ae89",
+  "encrypted_archive_sha256": "c163077aa85f9c5321e449f784764d84aa0a938615295602e0dcb0370f0f3b40",
+  "encryption": "Windows DPAPI CurrentUser",
+  "biometric_binding": "NOT_ESTABLISHED",
+  "local_encrypted_artifact": "GAIASWINDOW local protected store; not published to this public repository",
+  "hash_chain": {
+    "sequence": 1,
+    "previous_event_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "event_hash": "ec2abd8a7bf7f35f9300c120a313ff0bcca22cea67217550bf0980cc757a3c3d",
+    "independent_wolfram_sha256_check": "PASS"
+  },
+  "verification": {
+    "dpapi_decrypt_roundtrip": "PASS",
+    "archive_sha256": "PASS",
+    "source_sha256": "PASS",
+    "encrypted_blob_sha256": "PASS"
+  },
+  "limits": [
+    "This manifest records integrity checks; it is not a digital signature or proof of authorship.",
+    "Windows DPAPI CurrentUser is account-bound protection, not verified biometric gating.",
+    "The encrypted payload remains local and is not embedded in this public repository."
+  ]
+}

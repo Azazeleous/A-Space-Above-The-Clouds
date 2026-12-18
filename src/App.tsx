@@ -799,6 +799,96 @@ export default function App() {
     }
   };
 
+  // Automatically ingest the pinned continuity research bundle as read-only evidence.
+  // The manifest pins both source digests; any mismatch blocks ingestion and raises an audit error.
+  useEffect(() => {
+    let cancelled = false;
+
+    const ingestPinnedResearch = async () => {
+      try {
+        const base = '/assets/forensics/nexus-studio-ingest/';
+        const [documentResponse, manifestResponse] = await Promise.all([
+          fetch(`${base}RESEARCH_CAPTURE_2026-12-18.md`, { cache: 'no-store' }),
+          fetch(`${base}SEAL_MANIFEST.json`, { cache: 'no-store' }),
+        ]);
+
+        if (!documentResponse.ok || !manifestResponse.ok) {
+          throw new Error('Pinned Nexus Studio forensic intake bundle is unavailable.');
+        }
+
+        const [documentText, manifestText] = await Promise.all([
+          documentResponse.text(),
+          manifestResponse.text(),
+        ]);
+        const manifest = JSON.parse(manifestText) as {
+          schema?: string;
+          created_utc?: string;
+          source_sha256?: string;
+        };
+
+        if (
+          manifest.schema !== 'NEXUS-SEALED-RESEARCH-MANIFEST-V1' ||
+          manifest.source_sha256 !== 'b08d87134210befabd5fb80b370423d26de1b912727834fe8a2df83784a8a7d1'
+        ) {
+          throw new Error('Nexus Studio forensic intake manifest schema or pinned source digest is invalid.');
+        }
+
+        const modifiedAt = Date.parse(manifest.created_utc || '2026-12-18T00:00:00.000Z');
+        const files = [
+          new File([documentText], 'RESEARCH_CAPTURE_2026-12-18.md', {
+            type: 'text/markdown',
+            lastModified: Number.isFinite(modifiedAt) ? modifiedAt : Date.parse('2026-12-18T00:00:00.000Z'),
+          }),
+          new File([manifestText], 'SEAL_MANIFEST.json', {
+            type: 'application/json',
+            lastModified: Number.isFinite(modifiedAt) ? modifiedAt : Date.parse('2026-12-18T00:00:00.000Z'),
+          }),
+        ];
+
+        const scanned = await scanFilesReadOnly(files, 'nexus_studio');
+        const documentArtifact = scanned.find((item) => item.name === 'RESEARCH_CAPTURE_2026-12-18.md');
+        const manifestArtifact = scanned.find((item) => item.name === 'SEAL_MANIFEST.json');
+
+        if (!documentArtifact || documentArtifact.sha256 !== manifest.source_sha256) {
+          throw new Error('Nexus Studio intake blocked: research document SHA-256 does not match the seal manifest.');
+        }
+        if (
+          !manifestArtifact ||
+          manifestArtifact.sha256 !== '1ea1c2941785ba3d374ede6be72c5a36fa583ee9974b6549a6497d1a93324f0a'
+        ) {
+          throw new Error('Nexus Studio intake blocked: seal manifest SHA-256 does not match its pinned digest.');
+        }
+
+        const verifiedScans = scanned.map((item) => ({
+          ...item,
+          notes: `${item.notes} Nexus Studio automatic intake: pinned SHA-256 integrity check PASS; source remains read-only and was not executed.`,
+        }));
+
+        if (!cancelled) {
+          setArtifacts((previous) => {
+            const byKey = new Map<string, ScannedArtifact>();
+            for (const item of previous) byKey.set(`${item.path}:${item.sha256}`, item);
+            for (const item of verifiedScans) byKey.set(`${item.path}:${item.sha256}`, item);
+            return Array.from(byKey.values());
+          });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setScanError(
+            error instanceof Error
+              ? error.message
+              : 'Nexus Studio automatic forensic intake failed.'
+          );
+        }
+      }
+    };
+
+    void ingestPinnedResearch();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const derived = useMemo(() => deriveForensicState(artifacts), [artifacts]);
   const pipeline = useMemo(() => buildDependencyPipeline(artifacts), [artifacts]);
 
